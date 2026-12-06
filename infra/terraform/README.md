@@ -107,6 +107,27 @@ ssh -i <pem> ubuntu@<IP> 'tail -5 /var/log/cloud-init-output.log; cloud-init sta
 
 5. 도메인·HTTPS(쓸 때만): duckdns에서 IP를 앱 서버 IP로 바꾸고, Let's Encrypt 인증서를 새로 받는다(`infra/scripts/renew-cert.sh` 참고).
 
+6. GitHub Actions 자동 배포 연결(쓸 때만): 새 서버에는 배포 키가 등록돼 있지 않아 develop에 머지해도 자동 배포가 접속 실패로 끝난다. 수동 배포(3·4번의 `deploy.sh`)는 이것 없이도 된다.
+   - **저장소 Secrets는 팀 전체가 하나를 같이 쓴다.** 바꾸면 자동 배포가 그 서버 한 곳으로만 가므로, 바꾸기 전에 팀에 알린다.
+
+   앱 서버의 `~/.ssh/authorized_keys`에 배포 전용 공개키를 한 줄 추가한다. 이 키로 들어오면 `deploy-remote.sh`만 실행되게 묶는다(키가 새도 develop 커밋 배포 말고는 못 한다).
+
+   ```bash
+   echo 'command="bash ~/palette/infra/scripts/deploy-remote.sh",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding <배포 공개키 한 줄>' >> ~/.ssh/authorized_keys
+   ```
+
+   - 배포 공개키는 Secrets의 `EC2_SSH_KEY`(비밀키)와 짝인 키다. 짝을 모르면 새로 만들고(`ssh-keygen -t ed25519 -f palette_deploy`) 비밀키를 `EC2_SSH_KEY`에 새로 넣는다.
+
+   GitHub 저장소 → Settings → Secrets and variables → Actions에서 서버 주소와 지문을 바꾼다.
+
+   | Secret | 넣을 값 |
+   | --- | --- |
+   | `EC2_HOST` | `app_public_ip` 출력값(또는 duckdns 주소) |
+   | `EC2_USER` | `ubuntu` |
+   | `EC2_KNOWN_HOSTS` | PC에서 `ssh-keyscan -t ed25519 <앱 서버 IP>`를 실행한 결과 한 줄 |
+
+   확인: Actions 탭에서 마지막 Deploy 실행을 Re-run 해서 성공하는지 본다.
+
 ## 다 쓰면
 
 사진 버킷은 실수로 사진을 날리지 않게, 비어 있지 않으면 destroy가 멈춘다. 사진을 백업했으면 비우고 지운다.
