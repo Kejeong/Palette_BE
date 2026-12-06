@@ -88,4 +88,7 @@ resource "aws_eip" "server" {
   instance = aws_instance.server[each.key].id
 
   tags = { Name = "${each.value.name}-eip" }
+
+  # 인터넷 게이트웨이가 VPC에 붙기 전에는 고정 IP를 연결할 수 없다(AWS 문서 권장)
+  depends_on = [aws_internet_gateway.palette]
 }
