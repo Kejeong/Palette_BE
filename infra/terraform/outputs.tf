@@ -8,6 +8,16 @@ output "data_public_ip" {
   value       = aws_eip.server["data"].public_ip
 }
 
+output "product_image_s3_bucket" {
+  description = "앱 서버 .env의 PRODUCT_IMAGE_S3_BUCKET에 넣는다"
+  value       = aws_s3_bucket.product_images.bucket
+}
+
+output "product_image_s3_base_url" {
+  description = "앱 서버 .env의 PRODUCT_IMAGE_S3_BASE_URL에 넣는다"
+  value       = "https://${aws_s3_bucket.product_images.bucket_regional_domain_name}"
+}
+
 output "ssh_app" {
   description = "앱 서버 접속"
   value       = "ssh -i <pem 경로> ubuntu@${aws_eip.server["app"].public_ip}"

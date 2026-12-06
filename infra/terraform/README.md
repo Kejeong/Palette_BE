@@ -8,6 +8,8 @@
 | EC2-1 앱 서버 | t3.large, Ubuntu 26.04, gp3 50GB, 사설 IP 10.0.1.122, 고정 IP, 처음 켜질 때 Docker·k3s 설치 |
 | EC2-2 데이터 서버 | t3.medium, Ubuntu 26.04, gp3 50GB, 사설 IP 10.0.9.187, 고정 IP, 처음 켜질 때 Docker·ES 커널 설정 |
 | 보안 그룹 | 앱: 22·80·443 공개, 3100·9090은 데이터 서버에서만 / 데이터: 22·9200·5432·6379·9092는 앱 서버에서만, 22는 내 IP에서도 |
+| S3 상품 이미지 버킷 | `palette-product-images-<계정ID>`, `products/*`만 공개 읽기 |
+| IAM 역할 (앱 서버) | 위 버킷 `products/*`에 올리기·지우기만. market-service가 액세스 키 없이 쓴다 |
 
 비용(서울, 부가세 포함 대략): 켜 두면 서버 2대 합쳐 1시간에 약 250원 + 디스크·고정 IP 월 약 26,000원. **다 쓰면 `terraform destroy`로 지워야 0원이다.**
 
@@ -24,6 +26,7 @@
 
 1. Terraform 설치: `winget install Hashicorp.Terraform` → 새 터미널에서 `terraform -version`
 2. AWS CLI에 내 계정 등록: `aws configure --profile palette` (IAM 사용자 액세스 키. 키는 절대 git에 넣지 않는다)
+   - 이 사용자는 EC2·VPC·S3·IAM(역할 만들기)을 다룰 수 있어야 한다. 개인 계정이면 `AdministratorAccess`가 가장 간단하다.
 3. SSH 키 준비. 팀 때 pem이 있으면 공개키만 뽑는다(그러면 기존 pem으로 그대로 접속된다).
 
    ```powershell
@@ -70,7 +73,26 @@ ssh -i <pem> ubuntu@<IP> 'tail -5 /var/log/cloud-init-output.log; cloud-init sta
    gunzip -c palette-db-YYYYMMDD.sql.gz | docker exec -i palette-postgres psql -U <DB_USERNAME> -d postgres
    ```
 
-3. 앱 서버: `.env` 올리고 배포
+3. 상품 사진 올리기: 백업 폴더의 `s3` 폴더를 새 버킷에 그대로 올린다(PC에서). DB의 `product_image`는 경로만 저장해서 고칠 필요가 없다.
+
+   ```powershell
+   aws s3 sync <백업 폴더>\s3 s3://<product_image_s3_bucket 출력값>/ --profile <프로필>
+   ```
+
+   AI 추천 테이블은 전체 주소를 저장하므로 데이터 서버에서 주소 앞부분만 바꾼다.
+
+   ```bash
+   docker exec -i palette-postgres psql -U <DB_USERNAME> -d palette -c \
+     "UPDATE ai.recommend_product SET thumbnail_url = replace(thumbnail_url, 'https://team02-palette-dev-product-images.s3.ap-northeast-2.amazonaws.com', '<product_image_s3_base_url 출력값>');"
+   ```
+
+4. 앱 서버: `.env`의 이미지 저장소 값을 새 버킷으로 바꿔 올리고 배포
+
+   ```text
+   PRODUCT_IMAGE_STORAGE=s3
+   PRODUCT_IMAGE_S3_BUCKET=<product_image_s3_bucket 출력값>
+   PRODUCT_IMAGE_S3_BASE_URL=<product_image_s3_base_url 출력값>
+   ```
 
    ```powershell
    scp -i <pem> <백업 폴더>\ec2-1.env ubuntu@<앱 서버 IP>:palette/infra/.env
@@ -81,14 +103,18 @@ ssh -i <pem> ubuntu@<IP> 'tail -5 /var/log/cloud-init-output.log; cloud-init sta
    cd ~/palette && DEPLOY_ALL=1 bash infra/scripts/deploy.sh
    ```
 
-   nginx 설정이 Let's Encrypt 인증서(`/etc/letsencrypt`)를 읽으므로, 인증서가 없으면 nginx가 안 뜰 수 있다. 그때는 4번을 먼저 한다.
+   nginx 설정이 Let's Encrypt 인증서(`/etc/letsencrypt`)를 읽으므로, 인증서가 없으면 nginx가 안 뜰 수 있다. 그때는 5번을 먼저 한다.
 
-4. 도메인·HTTPS(쓸 때만): duckdns에서 IP를 앱 서버 IP로 바꾸고, Let's Encrypt 인증서를 새로 받는다(`infra/scripts/renew-cert.sh` 참고).
+5. 도메인·HTTPS(쓸 때만): duckdns에서 IP를 앱 서버 IP로 바꾸고, Let's Encrypt 인증서를 새로 받는다(`infra/scripts/renew-cert.sh` 참고).
 
 ## 다 쓰면
 
+사진 버킷은 실수로 사진을 날리지 않게, 비어 있지 않으면 destroy가 멈춘다. 사진을 백업했으면 비우고 지운다.
+
 ```powershell
-terraform destroy   # yes 입력. 서버·디스크·고정 IP·네트워크가 전부 지워진다
+aws s3 sync s3://<버킷>/ <백업 폴더>\s3 --profile <프로필>   # 새로 올라온 사진까지 받아 두기
+aws s3 rm s3://<버킷>/ --recursive --profile <프로필>
+terraform destroy   # yes 입력. 서버·디스크·고정 IP·네트워크·버킷·역할이 전부 지워진다
 ```
 
 DB에 남길 데이터가 있으면 지우기 전에 덤프를 받는다:

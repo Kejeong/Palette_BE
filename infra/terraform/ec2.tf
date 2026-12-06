@@ -31,12 +31,15 @@ locals {
       instance_type = "t3.large"
       private_ip    = "10.0.1.122"
       sg_id         = aws_security_group.app.id
+      # 상품 이미지 S3 업로드용 역할(iam.tf). 데이터 서버는 AWS API를 쓰지 않아 붙이지 않는다
+      instance_profile = aws_iam_instance_profile.app.name
     }
     data = {
-      name          = "palette-ec2-2"
-      instance_type = "t3.medium"
-      private_ip    = "10.0.9.187"
-      sg_id         = aws_security_group.data.id
+      name             = "palette-ec2-2"
+      instance_type    = "t3.medium"
+      private_ip       = "10.0.9.187"
+      sg_id            = aws_security_group.data.id
+      instance_profile = null
     }
   }
 }
@@ -50,6 +53,7 @@ resource "aws_instance" "server" {
   private_ip             = each.value.private_ip
   vpc_security_group_ids = [each.value.sg_id]
   key_name               = aws_key_pair.palette.key_name
+  iam_instance_profile   = each.value.instance_profile
 
   # 처음 켜질 때 한 번만 실행된다: 레포를 받고 기존 세팅 스크립트를 돌린다. 진행 로그는 서버의 /var/log/cloud-init-output.log
   user_data = templatefile("${path.module}/user-data/${each.key}.sh", {
@@ -65,6 +69,8 @@ resource "aws_instance" "server" {
   # 메타데이터 조회에 토큰을 요구한다(IMDSv2). 서버 안 프로그램이 속아서 자격 증명을 흘리는 공격을 막는다
   metadata_options {
     http_tokens = "required"
+    # Docker 컨테이너 안에서 메타데이터를 부르면 네트워크를 한 단계 더 거친다. 1이면 컨테이너 안의 앱이 역할 자격 증명을 못 받아 S3 업로드가 실패한다
+    http_put_response_hop_limit = 2
   }
 
   tags = { Name = each.value.name }
