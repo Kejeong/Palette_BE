@@ -122,23 +122,26 @@ public class OrderCreateOrderUseCase {
                 shippingAddress == null ? null : shippingAddress.toShippingAddress(),
                 LocalDateTime.now(), orderPolicy.getExpireMinutes());
 
-        // 쿠폰이 없으면 배송비를 뺀 결제 금액 = 상품 금액 합계라 저장·재고 차감 전에 바로 확인한다
+        // 쿠폰이 없으면 배송비를 뺀 결제 금액 = 상품 금액 합계라 저장 전에 바로 확인한다
         if (coupons.isEmpty() && order.getTotalPrice() != expectedTotalPrice) {
             throw new DomainException(OrderErrorCode.PRICE_CHANGED, new PriceChangedResponse(order.getTotalPrice()));
         }
 
         orderRepository.save(order);
-        productApi.deductStock(order.getItems().stream()
-                .map(OrderItem::toStockChangeDto)
-                .toList());
 
         applyCouponsAndShippingFee(buyerId, order, coupons, LocalDateTime.now());
 
         // 쿠폰을 쓰면 예상 결제 금액을 쿠폰 할인 후, 배송비를 뺀 금액과 비교한다. 할인은 쿠폰을 예약해야 정해지므로 여기서 본다.
-        // 다르면 같은 트랜잭션의 주문 저장, 재고 차감, 쿠폰 예약이 모두 롤백된다
+        // 다르면 같은 트랜잭션의 주문 저장, 쿠폰 예약이 모두 롤백된다
         if (order.getPayAmountBeforeShipping() != expectedTotalPrice) {
             throw new DomainException(OrderErrorCode.PRICE_CHANGED, new PriceChangedResponse(order.getPayAmountBeforeShipping()));
         }
+
+        // 재고 행 잠금은 커밋까지 유지되므로 가장 마지막에 건다. 같은 옵션에 주문이 몰릴 때 서로 기다리는 시간이 짧아진다
+        // 잠그는 순서는 쿠폰 → 재고다 (취소도 같은 순서라 서로 엇갈려 기다리지 않는다)
+        productApi.deductStock(order.getItems().stream()
+                .map(OrderItem::toStockChangeDto)
+                .toList());
 
         // 금액 항목만 남긴다 (배송지·연락처는 남기지 않는다)
         log.info("주문 생성 orderId={}, totalPrice={}, productDiscountAmount={}, cartCouponDiscountAmount={}, shippingFee={}, payAmount={}",

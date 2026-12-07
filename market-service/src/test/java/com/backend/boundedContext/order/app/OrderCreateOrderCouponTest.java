@@ -137,11 +137,11 @@ class OrderCreateOrderCouponTest {
         assertThat(response.payAmount()).isEqualTo(55_000 - 30_000 - 3_000 + 2_500);
         assertThat(response.items()).extracting(OrderCreateResponse.Item::discountAmount).containsExactly(30_000L, 0L);
 
-        // 재고 차감 → 상품 쿠폰 → 장바구니 쿠폰 순서
+        // 상품 쿠폰 → 장바구니 쿠폰 → 재고 차감 순서 (재고 행 잠금을 가장 마지막에 건다)
         InOrder order = inOrder(productApi, orderCouponPort);
-        order.verify(productApi).deductStock(any());
         order.verify(orderCouponPort).reserveProductCoupon(any(), any(), any(), any(), any(), anyLong(), any());
         order.verify(orderCouponPort).reserveCartCoupon(any(), any(), any(), anyLong(), any());
+        order.verify(productApi).deductStock(any());
     }
 
     @Test
