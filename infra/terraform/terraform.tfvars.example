@@ -1,0 +1,10 @@
+# 복사해서 terraform.tfvars로 쓴다(git에 안 올라간다).
+
+# 내 PC 공인 IP. https://checkip.amazonaws.com 에서 확인
+admin_ssh_cidrs = ["1.2.3.4/32"]
+
+# pem에서 뽑은 공개키(README 1번)
+public_key_path = "~/.ssh/team02-palette-key-pair.pub"
+
+# 기본 프로필이 다른 계정이면 개인 계정 프로필 이름
+# aws_profile = "palette"

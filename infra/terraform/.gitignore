@@ -1,0 +1,6 @@
+# 실제 리소스 ID·IP가 담긴 상태 파일과, 내 IP·프로필이 담긴 값 파일은 올리지 않는다
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+crash.log
