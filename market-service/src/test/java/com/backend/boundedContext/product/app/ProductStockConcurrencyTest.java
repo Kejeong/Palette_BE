@@ -132,6 +132,52 @@ class ProductStockConcurrencyTest {
     }
 
     @Test
+    @DisplayName("재고 100개에 300명이 동시에 1개씩 주문하면 정확히 100명만 성공하고 재고는 0이며 이력도 100건이다")
+    void concurrentDeduct300On100() throws Exception {
+        transactionTemplate.executeWithoutResult(status ->
+                optionStockRepository.findById(optionId).orElseThrow().adjustStock(90));   // 10 → 100
+
+        AtomicInteger success = new AtomicInteger();
+        runConcurrently(300, i -> {  // 스레드를 300개를 만들고
+            deductStock(List.of(item(ORDER_ITEM_ID_BASE + i, 1)));
+            success.incrementAndGet();
+        });
+
+        assertThat(success.get()).isEqualTo(100);
+        assertThat(stock()).isZero();
+        assertThat(historyCount(StockChangeType.ORDER_DEDUCT)).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("재고 행 락을 다른 트랜잭션이 오래 쥐고 있으면, 주문은 락 대기 제한(3초)을 넘겨 PessimisticLockingFailureException으로 실패하고 재고는 그대로다")
+    void deductFailsFastWhenStockLockedTooLong() throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);  // 모두 대기 시킴
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+
+        // 다른 트랜잭션이 재고 행을 잠근 채 커밋하지 않는다
+        Future<?> holder = executor.submit(() -> transactionTemplate.executeWithoutResult(status -> {
+            optionStockRepository.findAllForUpdateByOptionIdIn(List.of(optionId));
+            locked.countDown();
+            await(release);
+        }));
+        await(locked);
+
+        long started = System.nanoTime();
+        assertThatThrownBy(() -> deductStock(List.of(item(ORDER_ITEM_ID_BASE, 1))))
+                .isInstanceOf(org.springframework.dao.PessimisticLockingFailureException.class);
+        long waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+
+        release.countDown();
+        holder.get(10, TimeUnit.SECONDS);
+        executor.shutdown();
+
+        assertThat(waitedMs).isBetween(2_500L, 6_000L);   // 무한정 기다리지 않고 약 3초 만에 실패한다
+        assertThat(stock()).isEqualTo(10);
+        assertThat(historyCount(StockChangeType.ORDER_DEDUCT)).isZero();
+    }
+
+    @Test
     @DisplayName("주문 10건 차감과 판매자의 +5 조정이 동시에 와도 최종 재고는 10 + 5 - 10 = 5다")
     void concurrentDeductAndAdjust() throws Exception {
         given(memberApi.getApprovedSellerByMemberId(SELLER_MEMBER_ID))
