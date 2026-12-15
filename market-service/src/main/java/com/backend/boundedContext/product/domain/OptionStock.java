@@ -77,6 +77,17 @@ public class OptionStock extends BaseManualIdAndTime {
         return (stock > 0 && stock <= LOW_STOCK_THRESHOLD) ? stock : null;
     }
 
+    /**
+     * 주문 차감 전에 수량과 판매 가능 여부만 본다. 재고가 모자라는지는 조건부 UPDATE가 DB에서 판단한다.
+     * 판매할 수 없으면 409 (deductStock과 같은 오류).
+     */
+    public void checkDeductable(int quantity) {
+        checkQuantity(quantity);
+        if (!option.isSaleable()) {
+            throw new DomainException(ProductErrorCode.PRODUCT_NOT_ON_SALE);
+        }
+    }
+
     /** 주문으로 재고를 뺀다. 판매할 수 없으면 409, 재고가 모자라면(0 포함) 400. */
     public void deductStock(int quantity) {
         checkQuantity(quantity);
