@@ -44,7 +44,7 @@ public class CouponReserveCartCouponUseCase {
      * @param orderAmount 상품 쿠폰 할인 후 상품 금액 합계 (배송비 제외)
      */
     public long reserve(Long memberId, Long couponId, Long orderId, long orderAmount, LocalDateTime now) {
-        Coupon coupon = couponSupport.getCouponForUpdate(couponId);
+        Coupon coupon = couponSupport.getCouponForReserve(couponId);
 
         if (!coupon.isCartCoupon()) {
             throw new DomainException(CouponErrorCode.COUPON_NOT_APPLICABLE);
