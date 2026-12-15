@@ -3,6 +3,7 @@ package com.backend.global.exception;
 import com.backend.global.rsData.RsData;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
@@ -10,6 +11,7 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -89,6 +91,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<RsData<Object>> handlePessimisticLock(PessimisticLockingFailureException e, HttpServletRequest req) {
         log.warn("PessimisticLockingFailure {} {} {}", req.getMethod(), req.getRequestURI(), e.getMostSpecificCause().getMessage());
         return toResponse(GlobalErrorCode.LOCK_CONFLICT, null);
+    }
+
+    // DB 커넥션 풀에서 제한 시간(hikari connection-timeout) 안에 커넥션을 못 받은 경우. 요청이 몰린 것이라 503으로 빨리 돌려준다
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
+    public ResponseEntity<RsData<Object>> handleConnectionUnavailable(Exception e, HttpServletRequest req) {
+        log.warn("DB connection unavailable {} {}: {}", req.getMethod(), req.getRequestURI(), e.getMessage());
+        return toResponse(GlobalErrorCode.SERVICE_BUSY, null);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
