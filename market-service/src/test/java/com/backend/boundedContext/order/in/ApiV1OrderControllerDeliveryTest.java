@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.in;
 
+import com.backend.boundedContext.order.app.OrderCreateGate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -48,7 +49,7 @@ import com.backend.shared.order.dto.OrderStatus;
  */
 @WebMvcTest(ApiV1OrderController.class)
 @Import({SecurityConfig.class, JwtTokenProvider.class, JwtAuthenticationEntryPoint.class,
-        JwtAccessDeniedHandler.class, SecurityErrorResponseWriter.class})
+        JwtAccessDeniedHandler.class, SecurityErrorResponseWriter.class, OrderCreateGate.class})
 class ApiV1OrderControllerDeliveryTest {
 
     private static final long MEMBER_ID = 3L;

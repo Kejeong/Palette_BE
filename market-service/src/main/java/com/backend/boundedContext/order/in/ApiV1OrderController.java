@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.in;
 
+import com.backend.boundedContext.order.app.OrderCreateGate;
 import com.backend.boundedContext.order.app.OrderFacade;
 import com.backend.boundedContext.order.in.dto.*;
 import com.backend.global.page.PageResponse;
@@ -32,6 +33,7 @@ import java.util.List;
 public class ApiV1OrderController {
 
     private final OrderFacade orderFacade;
+    private final OrderCreateGate orderCreateGate;
 
     @Operation(summary = "주문 생성", description = "주문을 생성하고 재고를 차감한다. 쿠폰은 상품·장바구니 각 1개까지 예약한다(설정이 꺼져 있으면 409-ORDER_COUPON_NOT_AVAILABLE). "
             + "결제 금액 = 상품 금액 합계 - 쿠폰 할인 + 배송비(상품 쿠폰 할인 후 30,000원 이상 0원, 미만 2,500원). "
@@ -44,9 +46,10 @@ public class ApiV1OrderController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody OrderCreateRequest request
     ) {
-        OrderCreateResponse response = orderFacade.createOrder(
+        // 동시에 처리할 주문 생성 수를 제한한다(커넥션을 잡기 전에 거쳐야 해서 트랜잭션 밖인 여기서 건다)
+        OrderCreateResponse response = orderCreateGate.run(() -> orderFacade.createOrder(
                 authMember.memberId(), idempotencyKey, request.cartItemIds(), request.expectedTotalPrice(),
-                request.shippingAddress(), request.toCouponSelection());
+                request.shippingAddress(), request.toCouponSelection()));
         return RsData.of("201-1", "주문을 생성했습니다.", response);
     }
 
