@@ -138,6 +138,27 @@ public class ProductSupport {
     }
 
     /**
+     * 재고 차감 전에 상품을 읽기 잠금하고, 옵션·상품 상태를 잠근 뒤의 최신 값으로 읽어 옵션 ID → 재고로 돌려준다.
+     * 재고 행은 잠그지 않는다. 차감은 조건부 UPDATE가 하고(재고 행 잠금은 그 문장부터 커밋까지), 돌려준 재고의 수량(stock)은 옛 값이라 쓰지 않는다.
+     * 옵션 삭제·상품 중지·삭제는 상품을 쓰기 잠금하므로, 읽기 잠금을 쥔 동안 읽은 판매 가능 여부는 커밋 전까지 바뀌지 않는다.
+     * 없는 옵션이 있으면 404.
+     */
+    public Map<Long, OptionStock> readStocksForDeduct(Collection<Long> optionIds) {
+        Set<Long> ids = new HashSet<>(optionIds);
+
+        lockProductsForShare(productOptionRepository.findProductIdsByIdIn(ids));
+
+        List<OptionStock> stocks = optionStockRepository.findAllWithOptionAndProductByOptionIdIn(ids);
+        if (stocks.size() != ids.size()) {
+            throw new DomainException(ProductErrorCode.PRODUCT_NOT_FOUND);
+        }
+        // 같은 트랜잭션에서 먼저 읽어 둔 옵션은 메모리의 옛 값이므로 잠근 뒤 DB 값으로 다시 읽는다 (lockStocks와 같은 이유)
+        stocks.forEach(stock -> entityManager.refresh(stock.getOption()));
+
+        return stocks.stream().collect(Collectors.toMap(OptionStock::getId, Function.identity()));
+    }
+
+    /**
      * 상품을 ID 순으로 읽기 잠금(FOR SHARE)하고 DB 값으로 다시 읽는다. 없는 ID는 건너뛴다.
      * 읽기 잠금끼리는 서로 막지 않고, 판매 중지·삭제(쓰기 잠금)와는 순서대로 처리된다.
      */
