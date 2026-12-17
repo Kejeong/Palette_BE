@@ -32,12 +32,13 @@ public class OrderCancelSupport {
     public void cancel(Order order, OrderCancelType cancelType, String reason, LocalDateTime now) {
         order.cancel(cancelType, reason, now);   // 결제 대기가 아니면 409-ORDER_NOT_CANCELABLE, 재고 복원 안 함
 
+        // 주문 생성과 같은 순서(쿠폰 → 재고)로 잠가야 서로 엇갈려 기다리지 않는다
+        orderCouponPort.releaseReservedCoupons(order.getId(), now);
         productApi.restoreStock(
                 order.getItems().stream()
                         .map(OrderItem::toStockChangeDto)
                         .toList(),
                 StockRestoreReason.ORDER_RESTORE
         );
-        orderCouponPort.releaseReservedCoupons(order.getId(), now);
     }
 }

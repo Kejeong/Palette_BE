@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
@@ -19,6 +20,16 @@ public interface OptionStockRepository extends JpaRepository<OptionStock, Long> 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from OptionStock s where s.id in :optionIds order by s.id")
     List<OptionStock> findAllForUpdateByOptionIdIn(Collection<Long> optionIds);
+
+    /**
+     * 재고가 충분할 때만 한 번에 빼고, 뺀 뒤의 재고를 돌려준다. 재고가 모자라거나 행이 없으면 null이다.
+     * 읽고 나서 쓰는 SELECT ... FOR UPDATE와 달리 UPDATE 한 문장이 잠금과 차감을 같이 해서,
+     * 재고 행을 잠그는 구간이 이 문장부터 커밋까지로 줄어든다. 잠금은 커밋까지 유지된다.
+     * 영속성 컨텍스트의 재고 엔티티는 바뀌지 않으므로 호출한 쪽이 detach해야 한다.
+     */
+    @Query(value = "update option_stock set stock = stock - :quantity, updated_at = :now "
+            + "where option_id = :optionId and stock >= :quantity returning stock", nativeQuery = true)
+    Integer deductIfEnough(Long optionId, int quantity, LocalDateTime now);
 
     /** 옵션 재고를 옵션·상품·카테고리와 함께 한 번에 조회한다 (삭제된 옵션 포함). 재고 행이 없는 옵션은 빠진다. */
     @Query("select s from OptionStock s join fetch s.option o join fetch o.product p join fetch p.category "

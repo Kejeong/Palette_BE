@@ -152,8 +152,8 @@ class OrderPayAndCancelCouponTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
         InOrder inOrder = inOrder(productApi, orderCouponPort);
-        inOrder.verify(productApi).restoreStock(any(), any());
         inOrder.verify(orderCouponPort).releaseReservedCoupons(ORDER_ID, now);
+        inOrder.verify(productApi).restoreStock(any(), any());
     }
 
     @Test

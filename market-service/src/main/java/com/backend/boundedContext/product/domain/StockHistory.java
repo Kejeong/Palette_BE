@@ -71,11 +71,17 @@ public class StockHistory extends BaseIdAndTime {
     /** 주문으로 인한 재고 변경 이력. 재고를 바꾼 뒤에 만든다. 차감이면 changeQty가 음수다. */
     public static StockHistory ofOrder(OptionStock stock, StockChangeType changeType, int changeQty,
                                        Long orderId, Long orderItemId) {
+        return ofOrder(stock.getOption(), stock.getStock(), changeType, changeQty, orderId, orderItemId);
+    }
+
+    /** 재고 엔티티 없이 바꾼 뒤의 재고(stockAfter)를 직접 받는 주문 이력. 조건부 UPDATE로 차감할 때 쓴다. */
+    public static StockHistory ofOrder(ProductOption option, int stockAfter, StockChangeType changeType, int changeQty,
+                                       Long orderId, Long orderItemId) {
         StockHistory history = new StockHistory();
-        history.option = stock.getOption();
+        history.option = option;
         history.changeType = changeType;
         history.changeQty = changeQty;
-        history.stockAfter = stock.getStock();
+        history.stockAfter = stockAfter;
         history.orderId = orderId;
         history.orderItemId = orderItemId;
         return history;

@@ -47,8 +47,8 @@ import java.util.stream.Collectors;
  * 예상 결제 금액(expectedTotalPrice)은 배송비를 뺀 금액과 비교한다. 장바구니의 expectedTotalPrice도 배송비를 빼고 보여 주기 때문이다.
  * 판매자 여부(본인 상품 확인용)는 구매자 ID에만 의존하므로 장바구니를 잠그기 전에 member에서 조회해 둔다.
  * member가 느려도 그동안 장바구니 행 잠금을 쥐지 않는다. 판매자 이름 조회(getSellers)는 옵션에 의존해 잠금 뒤에 한다.
- * 잠금 순서는 장바구니 → 상품과 옵션(재고 차감) → 쿠폰이다. 쿠폰 쪽 작업(중지, 자동 중지)은 쿠폰보다 먼저 상품을 잠그지 않으므로
- * 서로 기다리다 막히지 않는다.
+ * 잠금 순서는 장바구니 → 상품(읽기) → 쿠폰 → 재고 행이다. 재고 행은 커밋까지 잠금이 유지되므로 가장 마지막에 건다.
+ * 상품 중지·삭제는 상품을 잠근 뒤 결제 전 주문을 취소하며 쿠폰을 해제하므로, 상품을 쿠폰보다 먼저 잠가야 서로 기다리다 막히지 않는다.
  */
 @Slf4j
 @Component
@@ -110,6 +110,10 @@ public class OrderCreateOrderUseCase {
         List<Long> optionIds = cartItems.stream().map(CartItem::getOptionId).toList();
         Map<Long, OptionSnapshotDto> options = orderSupport.getSaleableOptions(optionIds);
 
+        // 상품을 쿠폰보다 먼저 읽기 잠금한다. 상품 중지·삭제는 상품을 쓰기 잠금한 채 결제 전 주문을 취소하며 쿠폰을 해제하므로,
+        // 여기서 쿠폰 → 상품 순서로 잡으면 서로 기다리다 막힐 수 있다. 읽기 잠금끼리는 서로 막지 않는다
+        productApi.lockProductsForOrderChange(options.values().stream().map(OptionSnapshotDto::productId).distinct().toList());
+
         validateNotSelfProduct(mySellerId, options.values());
         validateNotInPendingOrder(buyerId, optionIds);
 
@@ -122,23 +126,26 @@ public class OrderCreateOrderUseCase {
                 shippingAddress == null ? null : shippingAddress.toShippingAddress(),
                 LocalDateTime.now(), orderPolicy.getExpireMinutes());
 
-        // 쿠폰이 없으면 배송비를 뺀 결제 금액 = 상품 금액 합계라 저장·재고 차감 전에 바로 확인한다
+        // 쿠폰이 없으면 배송비를 뺀 결제 금액 = 상품 금액 합계라 저장 전에 바로 확인한다
         if (coupons.isEmpty() && order.getTotalPrice() != expectedTotalPrice) {
             throw new DomainException(OrderErrorCode.PRICE_CHANGED, new PriceChangedResponse(order.getTotalPrice()));
         }
 
         orderRepository.save(order);
-        productApi.deductStock(order.getItems().stream()
-                .map(OrderItem::toStockChangeDto)
-                .toList());
 
         applyCouponsAndShippingFee(buyerId, order, coupons, LocalDateTime.now());
 
         // 쿠폰을 쓰면 예상 결제 금액을 쿠폰 할인 후, 배송비를 뺀 금액과 비교한다. 할인은 쿠폰을 예약해야 정해지므로 여기서 본다.
-        // 다르면 같은 트랜잭션의 주문 저장, 재고 차감, 쿠폰 예약이 모두 롤백된다
+        // 다르면 같은 트랜잭션의 주문 저장, 쿠폰 예약이 모두 롤백된다
         if (order.getPayAmountBeforeShipping() != expectedTotalPrice) {
             throw new DomainException(OrderErrorCode.PRICE_CHANGED, new PriceChangedResponse(order.getPayAmountBeforeShipping()));
         }
+
+        // 재고 행 잠금은 커밋까지 유지되므로 가장 마지막에 건다. 같은 옵션에 주문이 몰릴 때 서로 기다리는 시간이 짧아진다
+        // 잠그는 순서는 상품 → 쿠폰 → 재고다 (취소도 같은 순서라 서로 엇갈려 기다리지 않는다)
+        productApi.deductStock(order.getItems().stream()
+                .map(OrderItem::toStockChangeDto)
+                .toList());
 
         // 금액 항목만 남긴다 (배송지·연락처는 남기지 않는다)
         log.info("주문 생성 orderId={}, totalPrice={}, productDiscountAmount={}, cartCouponDiscountAmount={}, shippingFee={}, payAmount={}",
