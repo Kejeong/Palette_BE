@@ -7,12 +7,10 @@ import com.backend.boundedContext.order.domain.OrderErrorCode;
 import com.backend.boundedContext.order.domain.OrderItem;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.OrderPolicy;
-import com.backend.boundedContext.order.domain.OrderCouponPolicy;
 import com.backend.boundedContext.order.in.dto.OrderCreateResponse;
 import com.backend.boundedContext.order.in.dto.PendingOrderConflictResponse;
 import com.backend.boundedContext.order.in.dto.PriceChangedResponse;
 import com.backend.boundedContext.order.in.dto.ShippingAddressRequest;
-import com.backend.boundedContext.order.out.OrderCouponPort;
 import com.backend.boundedContext.order.out.OrderRepository;
 import com.backend.global.exception.DomainException;
 import com.backend.shared.member.dto.SellerDto;
@@ -35,15 +33,8 @@ import java.util.stream.Collectors;
  * 주문 생성
  * 장바구니에서 고른 항목으로 결제 대기 주문을 만들고 재고를 차감한다.
  *
- * <p>쿠폰(OrderCouponPolicy가 켜져 있을 때만)은 재고 차감과 같은 트랜잭션에서 아래 순서로 반영한다.
+ * <p>쿠폰 할인과 배송비는 OrderPricing이 재고 차감과 같은 트랜잭션에서 반영한다.
  * 쿠폰 예약이 실패하면 주문 저장과 재고 차감까지 함께 롤백된다.
- * <ol>
- *     <li>상품 금액 = 단가 x 수량</li>
- *     <li>상품 쿠폰 할인 (지정한 항목 1개에 예약, 할인액은 그 항목 금액 이하)</li>
- *     <li>배송비 (상품 쿠폰 할인 후 상품 금액 합계 기준, OrderPolicy.shippingFeeFor). 쿠폰이 없어도 반영한다</li>
- *     <li>장바구니 쿠폰 할인 (상품 쿠폰 할인 후 상품 금액 합계 기준. 배송비와 무관)</li>
- *     <li>결제 금액 = 상품 금액 합계 - 상품 쿠폰 할인 - 장바구니 쿠폰 할인 + 배송비</li>
- * </ol>
  * 예상 결제 금액(expectedTotalPrice)은 배송비를 뺀 금액과 비교한다. 장바구니의 expectedTotalPrice도 배송비를 빼고 보여 주기 때문이다.
  * 판매자 여부(본인 상품 확인용)는 구매자 ID에만 의존하므로 장바구니를 잠그기 전에 member에서 조회해 둔다.
  * member가 느려도 그동안 장바구니 행 잠금을 쥐지 않는다. 판매자 이름 조회(getSellers)는 옵션에 의존해 잠금 뒤에 한다.
@@ -62,8 +53,7 @@ public class OrderCreateOrderUseCase {
     private final OrderPolicy orderPolicy;
     private final ProductApi productApi;
     private final MemberApi memberApi;
-    private final OrderCouponPolicy orderCouponPolicy;
-    private final OrderCouponPort orderCouponPort;
+    private final OrderPricing orderPricing;
 
     // 쿠폰 없이 주문
     public OrderCreateResponse create(Long buyerId, String idempotencyKey, List<Long> cartItemIds, long expectedTotalPrice,
@@ -97,7 +87,7 @@ public class OrderCreateOrderUseCase {
 
         // 새 주문을 만들 때만 쿠폰 설정을 본다. 같은 키의 재시도는 위에서 처음 만든 주문을 돌려주므로,
         // 쿠폰을 쓴 주문을 만든 뒤 설정이 꺼져도 재시도가 409로 막히지 않는다
-        validateCouponsAvailable(coupons);
+        orderPricing.validateCouponsAvailable(coupons);
 
         // 내 장바구니 항목인지 확인
         List<CartItem> cartItems = cartItemIds.stream()
@@ -132,7 +122,7 @@ public class OrderCreateOrderUseCase {
 
         orderRepository.save(order);
 
-        applyCouponsAndShippingFee(buyerId, order, coupons, LocalDateTime.now());
+        orderPricing.apply(order, coupons, LocalDateTime.now());
 
         // 쿠폰을 쓰면 예상 결제 금액을 쿠폰 할인 후, 배송비를 뺀 금액과 비교한다. 할인은 쿠폰을 예약해야 정해지므로 여기서 본다.
         // 다르면 같은 트랜잭션의 주문 저장, 쿠폰 예약이 모두 롤백된다
@@ -152,39 +142,6 @@ public class OrderCreateOrderUseCase {
                 order.getShippingFee(), order.getPayAmount());
 
         return OrderCreateResponse.from(order);
-    }
-
-    // 쿠폰 적용이 꺼져 있을 때 쿠폰을 보내면 409 (할인 없이 결제되는 일이 없게, 재고를 건드리기 전에 막는다)
-    private void validateCouponsAvailable(OrderCouponSelection coupons) {
-        if (!coupons.isEmpty() && !orderCouponPolicy.isCouponEnabled()) {
-            throw new DomainException(OrderErrorCode.ORDER_COUPON_NOT_AVAILABLE);
-        }
-    }
-
-    /**
-     * 상품 쿠폰 → 배송비 → 장바구니 쿠폰 순서로 반영한다. 쿠폰 예약은 주문 ID와 주문 항목 ID가 필요해 주문을 저장한 뒤에 한다.
-     * 쿠폰이 없으면 배송비만 반영해 결제 금액은 상품 금액 합계 + 배송비다.
-     */
-    private void applyCouponsAndShippingFee(Long buyerId, Order order, OrderCouponSelection coupons, LocalDateTime now) {
-        for (OrderCouponSelection.ProductCoupon selection : coupons.productCoupons()) {
-            OrderItem target = order.getItems().stream()
-                    .filter(item -> selection.cartItemId().equals(item.getCartItemId()))
-                    .findFirst()
-                    .orElseThrow(() -> new DomainException(OrderErrorCode.CART_ITEM_NOT_FOUND));
-
-            long discount = orderCouponPort.reserveProductCoupon(buyerId, selection.code(), order.getId(), target.getId(),
-                    target.getProductId(), target.getLineAmount(), now);
-            order.applyProductCouponDiscount(target.getId(), discount);
-        }
-
-        // 배송비는 상품 쿠폰 할인 뒤 금액으로 정한다 (장바구니 쿠폰은 기준에 영향 없음)
-        order.applyShippingFee(orderPolicy.shippingFeeFor(order.getProductSubtotal()));
-
-        if (coupons.cartCouponId() != null) {
-            long cartCouponDiscount = orderCouponPort.reserveCartCoupon(buyerId, coupons.cartCouponId(), order.getId(),
-                    order.getProductSubtotal(), now);
-            order.applyCartCouponDiscount(cartCouponDiscount);
-        }
     }
 
     // 키를 보냈다면 비어 있지 않고 컬럼 길이 이내여야 함

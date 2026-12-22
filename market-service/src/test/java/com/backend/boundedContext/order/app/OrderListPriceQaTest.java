@@ -81,7 +81,7 @@ class OrderListPriceQaTest {
         });
 
         OrderCreateResponse response = new OrderCreateOrderUseCase(orderSupport, orderRepository, POLICY, productApi,
-                memberApi, new OrderCouponPolicy(false), orderCouponPort)
+                memberApi, new OrderPricing(POLICY, new OrderCouponPolicy(false), orderCouponPort))
                 .create(BUYER_ID, null, List.of(1L), 28_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST);
 
         assertThat(response.totalPrice()).isEqualTo(28_000);

@@ -70,8 +70,9 @@ class OrderCreateOrderUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        useCase = new OrderCreateOrderUseCase(orderSupport, orderRepository, new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000), productApi, memberApi,
-                new OrderCouponPolicy(false), orderCouponPort);
+        OrderPolicy orderPolicy = new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000);
+        useCase = new OrderCreateOrderUseCase(orderSupport, orderRepository, orderPolicy, productApi, memberApi,
+                new OrderPricing(orderPolicy, new OrderCouponPolicy(false), orderCouponPort));
     }
 
     @Test

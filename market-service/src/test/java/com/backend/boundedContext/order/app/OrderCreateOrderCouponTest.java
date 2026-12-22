@@ -63,8 +63,9 @@ class OrderCreateOrderCouponTest {
     @Mock OrderCouponPort orderCouponPort;
 
     private OrderCreateOrderUseCase useCase(boolean couponEnabled) {
-        return new OrderCreateOrderUseCase(orderSupport, orderRepository, new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000), productApi,
-                memberApi, new OrderCouponPolicy(couponEnabled), orderCouponPort);
+        OrderPolicy orderPolicy = new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000);
+        return new OrderCreateOrderUseCase(orderSupport, orderRepository, orderPolicy, productApi, memberApi,
+                new OrderPricing(orderPolicy, new OrderCouponPolicy(couponEnabled), orderCouponPort));
     }
 
     /** 옵션 ID = 상품 ID x 10, 판매자는 2번 */
