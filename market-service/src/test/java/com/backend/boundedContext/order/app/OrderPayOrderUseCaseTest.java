@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderErrorCode;
@@ -75,7 +76,7 @@ class OrderPayOrderUseCaseTest {
 
     /** 장바구니 항목 1번(옵션 100, 10,000원 × 2)으로 방금 만든 주문 */
     private Order order(LocalDateTime createdAt) {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), createdAt, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         return order;
@@ -354,8 +355,8 @@ class OrderPayOrderUseCaseTest {
     }
 
     @Test
-    @DisplayName("배송지가 있는 주문의 결제에 성공하면 OrderPaidEvent 1건을 발행한다 (항목·배송지 값)")
-    void pay_withAddress_publishesPaidEvent() {
+    @DisplayName("결제에 성공하면 OrderPaidEvent 1건을 발행한다 (항목·배송지 값)")
+    void pay_publishesPaidEvent() {
         Order order = stubOrder(orderWithAddress());
         given(paymentApi.pay(any())).willReturn(PAID);
         ArgumentCaptor<OrderPaidEvent> captor = ArgumentCaptor.forClass(OrderPaidEvent.class);
@@ -375,19 +376,8 @@ class OrderPayOrderUseCaseTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문은 결제에 성공해도 OrderPaidEvent를 발행하지 않는다")
-    void pay_withoutAddress_noEvent() {
-        stubOrder(order(LocalDateTime.now()));
-        given(paymentApi.pay(any())).willReturn(PAID);
-
-        useCase().pay(BUYER_ID, ORDER_ID);
-
-        verifyNoInteractions(eventPublisher);
-    }
-
-    @Test
-    @DisplayName("배송지가 있어도 결제가 실패(잔액 부족)하면 OrderPaidEvent를 발행하지 않는다")
-    void pay_withAddress_insufficientBalance_noEvent() {
+    @DisplayName("결제가 실패(잔액 부족)하면 OrderPaidEvent를 발행하지 않는다")
+    void pay_insufficientBalance_noEvent() {
         stubOrder(orderWithAddress());
         given(paymentApi.pay(any()))
                 .willReturn(new PayResultDto(null, PayResultStatus.FAILED_INSUFFICIENT_BALANCE, 18_000, 20_000));

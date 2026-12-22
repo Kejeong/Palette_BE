@@ -93,7 +93,7 @@ public class OrderGetOrderDetailUseCase {
     }
 
     private DeliveryResult getDelivery(OrderDetailResponse base) {
-        if (base.shippingAddress() == null || !DELIVERY_STATUSES.contains(base.status())) {
+        if (!DELIVERY_STATUSES.contains(base.status())) {
             return DeliveryResult.NONE;
         }
         try {
@@ -133,7 +133,7 @@ public class OrderGetOrderDetailUseCase {
                 order.getConfirmedAt(),
                 order.getItems().stream().map(item -> toItem(item, thumbnails.get(item.getOptionId()))).toList(),
                 List.of(),
-                order.hasShippingAddress() ? ShippingAddressResponse.from(order.getShippingAddress()) : null,
+                ShippingAddressResponse.from(order.getShippingAddress()),
                 order.getDeliveredAt(),
                 null,
                 false,

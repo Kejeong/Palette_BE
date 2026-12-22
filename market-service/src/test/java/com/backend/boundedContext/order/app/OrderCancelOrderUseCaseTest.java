@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.in.dto.OrderCancelResponse;
@@ -55,7 +56,7 @@ class OrderCancelOrderUseCaseTest {
 
     /** 장바구니 항목 1번(옵션 100, 10,000원 × 2)으로 방금 만든 주문 */
     private Order order(LocalDateTime createdAt) {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), createdAt, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         return order;

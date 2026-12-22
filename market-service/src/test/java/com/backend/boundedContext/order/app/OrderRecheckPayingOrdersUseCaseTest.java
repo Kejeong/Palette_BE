@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
@@ -41,7 +42,7 @@ class OrderRecheckPayingOrdersUseCaseTest {
     }
 
     private Order payingOrder(LocalDateTime payingStartedAt) {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 1)), payingStartedAt, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         order.startPaying("ORDER-500-PAY-first", payingStartedAt);

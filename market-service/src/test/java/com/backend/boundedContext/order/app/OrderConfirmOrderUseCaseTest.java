@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.in.dto.OrderConfirmResponse;
@@ -47,7 +48,7 @@ class OrderConfirmOrderUseCaseTest {
 
     /** 옵션 100(10,000원 × 2)으로 만든 주문 */
     private Order order() {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         return order;
@@ -58,6 +59,7 @@ class OrderConfirmOrderUseCaseTest {
     void confirm() {
         Order order = order();
         order.pay(LocalDateTime.now());
+        order.markDelivered(LocalDateTime.now());
         given(orderRepository.findByIdAndBuyerIdForUpdate(ORDER_ID, BUYER_ID)).willReturn(Optional.of(order));
 
         OrderConfirmResponse response = useCase.confirm(BUYER_ID, ORDER_ID);
@@ -102,6 +104,7 @@ class OrderConfirmOrderUseCaseTest {
     void alreadyConfirmed() {
         Order order = order();
         order.pay(LocalDateTime.now());
+        order.markDelivered(LocalDateTime.now());
         order.confirm(ConfirmType.AUTO, LocalDateTime.now());
         given(orderRepository.findByIdAndBuyerIdForUpdate(ORDER_ID, BUYER_ID)).willReturn(Optional.of(order));
 

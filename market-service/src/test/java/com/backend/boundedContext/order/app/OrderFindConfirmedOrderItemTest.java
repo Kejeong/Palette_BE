@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItem;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
@@ -58,6 +59,7 @@ class OrderFindConfirmedOrderItemTest {
     void confirmed() {
         Order order = save(BUYER_ID, o -> {
             o.pay(NOW);
+            o.markDelivered(NOW);
             o.confirm(ConfirmType.MANUAL, NOW.plusDays(1));
         });
         OrderItem item = order.getItems().get(1);
@@ -79,6 +81,7 @@ class OrderFindConfirmedOrderItemTest {
     void otherBuyer() {
         Order order = save(OTHER_BUYER_ID, o -> {
             o.pay(NOW);
+            o.markDelivered(NOW);
             o.confirm(ConfirmType.MANUAL, NOW);
         });
 
@@ -127,6 +130,7 @@ class OrderFindConfirmedOrderItemTest {
     void nullArguments() {
         Order order = save(BUYER_ID, o -> {
             o.pay(NOW);
+            o.markDelivered(NOW);
             o.confirm(ConfirmType.MANUAL, NOW);
         });
 
@@ -136,7 +140,7 @@ class OrderFindConfirmedOrderItemTest {
 
     // 항목 2개짜리 주문을 만들어 상태를 바꾼 뒤 DB에 반영하고 영속성 컨텍스트를 비운다 (조회가 DB 쿼리를 타도록)
     private Order save(long buyerId, Consumer<Order> change) {
-        Order order = Order.create(buyerId, List.of(
+        Order order = OrderFixtures.order(buyerId, List.of(
                 new OrderItemSpec(null, 100L, 1_000L, 7L, "티셔츠", "화이트 / M", "팔레트샵", 10_000L, 1),
                 new OrderItemSpec(null, 200L, 2_000L, 7L, "셔츠", "블루 / L", "팔레트샵", 20_000L, 2)
         ), NOW, 30);

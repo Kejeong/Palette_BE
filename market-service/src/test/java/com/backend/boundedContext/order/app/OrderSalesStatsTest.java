@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.Cart;
@@ -137,7 +138,7 @@ class OrderSalesStatsTest {
     }
 
     private void save(long productId, int quantity, LocalDateTime createdAt, Consumer<Order> change) {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(null, productId, productId * 10, 7L, "판매량 상품", "기본", "팔레트샵", 10_000L, quantity)
         ), createdAt, 30);
         change.accept(order);

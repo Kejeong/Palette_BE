@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItem;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
@@ -61,7 +62,7 @@ class OrderGetSellerOrderItemsUseCaseTest {
 
     /** 결제 완료된 주문의 항목 하나 (옵션 100, 12,000원 × 3) */
     private OrderItem paidItem() {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(null, 10L, 100L, SELLER_ID, "약산성 토너", "300ml", "온결", 12_000, 3)), ORDERED_AT, 15);
         ReflectionTestUtils.setField(order, "id", 500L);
         order.pay(ORDERED_AT.plusMinutes(1));
@@ -103,7 +104,7 @@ class OrderGetSellerOrderItemsUseCaseTest {
     @DisplayName("상품 쿠폰을 쓴 항목은 할인액과 할인 후 금액(lineAmount − discountAmount)을 담고, 기존 금액 필드는 그대로다")
     @SuppressWarnings("unchecked")
     void productCouponDiscount() {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(null, 10L, 100L, SELLER_ID, "약산성 토너", "300ml", "온결", 12_000, 3)), ORDERED_AT, 15);
         ReflectionTestUtils.setField(order, "id", 500L);
         OrderItem item = order.getItems().get(0);

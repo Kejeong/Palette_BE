@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.in.dto.OrderCreateResponse;
 import com.backend.boundedContext.order.in.dto.OrderDetailResponse;
@@ -97,7 +98,7 @@ class OrderListPriceIntegrationTest {
         // 상품 10,000원 20% 할인 → 8,000원 + 옵션 추가금 5,000원 = 13,000원 x 3 = 39,000원 (정가 15,000원)
         Long cartItemId = givenCartItem(option(13_000, 15_000, 20), 3);
 
-        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 39_000, null,
+        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 39_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
         orderIds.add(created.orderId());
 
@@ -131,7 +132,7 @@ class OrderListPriceIntegrationTest {
     void notDiscounted() {
         Long cartItemId = givenCartItem(option(30_000, 30_000, null), 1);
 
-        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 30_000, null,
+        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 30_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
         orderIds.add(created.orderId());
 

@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.app.OrderPaymentSupport.PaymentAttempt;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
@@ -59,7 +60,7 @@ class OrderPaymentSupportTest {
     }
 
     private Order payingOrder(String key) {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         order.startPaying(key, LocalDateTime.now());

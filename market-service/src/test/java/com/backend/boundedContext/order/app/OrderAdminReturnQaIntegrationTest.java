@@ -63,7 +63,7 @@ import com.backend.shared.product.out.ProductApi;
  * - 재고 상한: 판매자가 재고를 상한까지 늘린 옵션도 반품 복원은 성공한다 (복원은 상한을 보지 않음, TRSS-268)
  * - 쿠폰: 승인·거절(즉시 확정 포함)이 쿠폰 포트를 부르지 않는다
  * - 이벤트 내용: OrderReturnedEvent의 orderId·buyerId·refundAmount(=pay_amount)·returnedAt(=returned_at)
- * - 거절 7일 경계(배송 완료 기준), 배송지 없는 주문(결제 시각 기준)
+ * - 거절 7일 경계(배송 완료 기준)
  * - V13 부분 인덱스: 정의·Flyway 이력·처리 대기 목록 쿼리가 인덱스를 쓸 수 있는지
  */
 @SpringBootTest(properties = "custom.scheduling.enabled=false")
@@ -349,23 +349,15 @@ class OrderAdminReturnQaIntegrationTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문: 결제 8일 뒤 거절하면 즉시 확정(RETURN_REJECTED), 결제 6일 뒤 거절하면 PAID이고 결제 + 7일에 자동 확정 대상")
-    void reject_noShippingAddress_usesPaidAt() {
-        LocalDateTime paid8 = LocalDateTime.now().minusDays(8);
-        LocalDateTime paid6 = LocalDateTime.now().minusDays(6);
-        Order old = noAddressReturnRequestedOrder(paid8);
-        Order recent = noAddressReturnRequestedOrder(paid6);
+    @DisplayName("거절로 PAID가 된 주문은 배송 완료 + 7일에 자동 확정 대상이다 (거절로 기간이 늘어나지 않음)")
+    void reject_thenAutoConfirm_basedOnDeliveredAt() {
+        LocalDateTime delivered6 = LocalDateTime.now().minusDays(6);
+        Order recent = returnRequestedOrder(delivered6);
 
-        assertThat(orderFacade.rejectReturn(old.getId(), "사용 흔적"))
-                .isEqualTo(new ReturnResultResponse(old.getId(), OrderStatus.CONFIRMED, ConfirmType.RETURN_REJECTED));
-        assertThat(outbox(old.getId(), "OrderConfirmedEvent")).singleElement()
-                .satisfies(payload -> assertThat(payload).contains("\"confirmType\": \"RETURN_REJECTED\""));
+        orderFacade.rejectReturn(recent.getId(), "사용 흔적");
 
-        assertThat(orderFacade.rejectReturn(recent.getId(), "사용 흔적"))
-                .isEqualTo(new ReturnResultResponse(recent.getId(), OrderStatus.PAID, null));
-        assertThat(outboxCount(recent.getId())).isZero();
-        assertThat(orderFacade.autoConfirmOrder(recent.getId(), paid6.plusDays(7).minusMinutes(1))).isFalse();
-        assertThat(orderFacade.autoConfirmOrder(recent.getId(), paid6.plusDays(7).plusMinutes(1))).isTrue();
+        assertThat(orderFacade.autoConfirmOrder(recent.getId(), delivered6.plusDays(7).minusMinutes(1))).isFalse();
+        assertThat(orderFacade.autoConfirmOrder(recent.getId(), delivered6.plusDays(7).plusMinutes(1))).isTrue();
         assertThat(jdbcTemplate.queryForObject("select confirm_type from market_order where id = ?", String.class, recent.getId()))
                 .isEqualTo("AUTO");
     }
@@ -441,20 +433,6 @@ class OrderAdminReturnQaIntegrationTest {
         Order order = paidDeliveredOrder(deliveredAt);
         orderFacade.requestReturn(buyerId, order.getId(), ReturnReasonCode.DEFECTIVE, "깨짐");
         return order;
-    }
-
-    /** 배송지 없는 주문(배송 완료 없음, 결제 시각이 기준) */
-    private Order noAddressReturnRequestedOrder(LocalDateTime paidAt) {
-        Order saved = transactionTemplate.execute(status -> {
-            Order order = Order.create(buyerId, null, specs(), null, paidAt.minusMinutes(1), 15);
-            orderRepository.saveAndFlush(order);
-            productApi.deductStock(order.getItems().stream().map(OrderItem::toStockChangeDto).toList());
-            order.pay(paidAt);
-            return order;
-        });
-        orderIds.add(saved.getId());
-        orderFacade.requestReturn(buyerId, saved.getId(), ReturnReasonCode.CHANGE_OF_MIND, null);
-        return saved;
     }
 
     private List<OrderItemSpec> specs() {

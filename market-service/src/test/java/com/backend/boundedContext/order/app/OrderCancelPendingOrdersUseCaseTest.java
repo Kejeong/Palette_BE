@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.out.OrderCouponPort;
@@ -56,7 +57,7 @@ class OrderCancelPendingOrdersUseCaseTest {
         List<OrderItemSpec> specs = Arrays.stream(items)
                 .map(i -> new OrderItemSpec(null, i[0], i[1], 2L, "상품" + i[0], "기본", "상점", 10_000, (int) i[2]))
                 .toList();
-        Order order = Order.create(3L, specs, CREATED_AT, 15);
+        Order order = OrderFixtures.order(3L, specs, CREATED_AT, 15);
         ReflectionTestUtils.setField(order, "id", orderId);
         return order;
     }

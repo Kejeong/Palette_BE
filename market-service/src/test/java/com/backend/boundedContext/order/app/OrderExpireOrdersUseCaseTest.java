@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.OrderPolicy;
@@ -56,7 +57,7 @@ class OrderExpireOrdersUseCaseTest {
 
     /** CREATED_AT에 만든 결제 대기 주문 (만료 시각 = CREATED_AT + 15분) */
     private Order pendingOrder() {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), CREATED_AT, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         return order;

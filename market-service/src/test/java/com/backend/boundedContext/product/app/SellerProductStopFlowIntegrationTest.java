@@ -1,5 +1,6 @@
 package com.backend.boundedContext.product.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.app.OrderCouponSelection;
 import com.backend.boundedContext.order.app.OrderFacade;
 import com.backend.boundedContext.order.domain.Order;
@@ -152,7 +153,7 @@ class SellerProductStopFlowIntegrationTest {
     private Long createPendingOrder() {
         orderFacade.addCartItem(buyerId, optionId, ORDER_QUANTITY);
         Long cartItemId = orderFacade.getCart(buyerId).items().getFirst().itemId();
-        return orderFacade.createOrder(buyerId, null, List.of(cartItemId), PRICE * ORDER_QUANTITY, null,
+        return orderFacade.createOrder(buyerId, null, List.of(cartItemId), PRICE * ORDER_QUANTITY, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE).orderId();
     }
 

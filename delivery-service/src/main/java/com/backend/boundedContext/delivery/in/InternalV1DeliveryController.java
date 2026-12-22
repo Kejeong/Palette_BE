@@ -24,7 +24,7 @@ public class InternalV1DeliveryController {
 
     private final DeliveryApi deliveryApi;
 
-    // 배송 건이 아직 없으면(결제 직후·배송지 없는 주문) 200 + data null
+    // 배송 건이 아직 없으면(결제 직후) 200 + data null
     @GetMapping
     public RsData<DeliveryDto> findByOrderId(@RequestParam Long orderId) {
         return RsData.of("200-1", "배송 정보를 조회했습니다.", deliveryApi.findByOrderId(orderId).orElse(null));

@@ -62,17 +62,6 @@ class OrderReturnTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문(배송 흐름 이전 경로)은 PAID면 배송 완료 없이도 요청할 수 있다")
-    void request_noShippingAddress() {
-        Order order = Order.create(1L, List.of(spec()), NOW, 15);
-        order.pay(PAID_AT);
-
-        order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, null, PAID_AT.plusDays(1));
-
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-    }
-
-    @Test
     @DisplayName("OTHER는 상세 사유가 있으면 요청된다")
     void request_other_withReason() {
         Order order = deliveredOrder();
@@ -121,9 +110,9 @@ class OrderReturnTest {
     }
 
     @Test
-    @DisplayName("배송지가 있는데 배송 완료 전이면 409 ORDER_NOT_DELIVERED, 상태·이력은 그대로")
+    @DisplayName("배송 완료 전이면 409 ORDER_NOT_DELIVERED, 상태·이력은 그대로")
     void request_notDelivered() {
-        Order order = paidOrderWithAddress();
+        Order order = paidOrder();
         int historiesBefore = order.getStatusHistories().size();
 
         assertFails(() -> order.requestReturn(ReturnReasonCode.DEFECTIVE, null, PAID_AT.plusDays(1)),
@@ -209,7 +198,7 @@ class OrderReturnTest {
         paying.startPaying("K1", NOW.plusMinutes(1));
         assertFails(() -> paying.requestReturn(ReturnReasonCode.OTHER, null, NOW.plusMinutes(2)), "409-ORDER_STATE_INVALID");
 
-        Order notDelivered = paidOrderWithAddress();
+        Order notDelivered = paidOrder();
         assertFails(() -> notDelivered.requestReturn(ReturnReasonCode.OTHER, null, PAID_AT.plusDays(1)), "409-ORDER_NOT_DELIVERED");
     }
 
@@ -254,16 +243,16 @@ class OrderReturnTest {
         return new OrderItemSpec(1010L, 110L, 10L, 7L, "상품10", "기본", "테스트상점", 10_000, 1);
     }
 
-    /** 배송지 있는 주문을 PAID_AT에 결제 */
-    private static Order paidOrderWithAddress() {
+    /** PAID_AT에 결제하고 아직 배송 완료 전인 주문 */
+    private static Order paidOrder() {
         Order order = Order.create(1L, null, List.of(spec()), address(), NOW, 15);
         order.pay(PAID_AT);
         return order;
     }
 
-    /** 배송지 있는 주문을 결제하고 DELIVERED_AT에 배송 완료 */
+    /** 결제하고 DELIVERED_AT에 배송 완료 */
     private static Order deliveredOrder() {
-        Order order = paidOrderWithAddress();
+        Order order = paidOrder();
         order.markDelivered(DELIVERED_AT);
         return order;
     }

@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.global.exception.DomainException;
@@ -43,7 +44,7 @@ class OrderCancelSupportTest {
 
     /** 옵션 100(× 2), 옵션 200(× 1) 두 줄짜리 결제 대기 주문 */
     private Order order() {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점A", 10_000, 2),
                 new OrderItemSpec(2L, 20L, 200L, 7L, "틴트", "기본", "상점B", 5_000, 1)), NOW, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);

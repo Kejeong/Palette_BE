@@ -13,7 +13,7 @@ import java.util.List;
  *
  * @param buyerName   구매자 이름. 회원 서비스 조회에 실패했거나 회원이 없으면(탈퇴 등) null
  * @param payAmount   결제 금액(배송비 포함). 승인하면 이 금액 전액을 환불한다
- * @param deliveredAt 배송 완료 시각 (배송지 없는 주문은 null)
+ * @param deliveredAt 배송 완료 시각
  * @param returnRejectReason 관리자가 반품을 거절한 사유 (거절되지 않았으면 null)
  */
 public record AdminReturnSummaryResponse(

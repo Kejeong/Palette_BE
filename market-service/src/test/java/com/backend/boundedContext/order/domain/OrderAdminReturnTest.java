@@ -153,18 +153,6 @@ class OrderAdminReturnTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문은 거절 후 결제 + 7일이 기준이다")
-    void reject_noShippingAddress_basePaidAt() {
-        Order order = Order.create(1L, List.of(spec(10L), spec(11L)), NOW, 15);
-        order.pay(PAID_AT);
-        order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, null, PAID_AT.plusDays(1));
-        order.rejectReturn("오배송 아님", PAID_AT.plusDays(2));
-
-        assertThat(order.isAutoConfirmable(PAID_AT.plusDays(7).minusSeconds(1), 7)).isFalse();
-        assertThat(order.isAutoConfirmable(PAID_AT.plusDays(7), 7)).isTrue();
-    }
-
-    @Test
     @DisplayName("거절: 반품 요청 중이 아니면(PAID·이미 승인·이미 거절) 409 ORDER_STATE_INVALID")
     void reject_notRequested() {
         Order paid = deliveredOrder();

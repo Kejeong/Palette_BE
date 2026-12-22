@@ -191,11 +191,8 @@ public class OrderPaymentSupport {
                 .orElseThrow(() -> new IllegalStateException("결제 중인 주문을 찾을 수 없습니다. orderId=" + orderId));
     }
 
-    // 배송지가 있는 주문만 배송 흐름을 탄다. 배송지 없는 주문(프론트가 붙기 전)은 발행하지 않고 결제 기준으로 확정된다
+    // 배송 컨텍스트가 이 이벤트로 배송을 만든다
     private void publishPaidEvent(Order order) {
-        if (!order.hasShippingAddress()) {
-            return;
-        }
         eventPublisher.publish(new OrderPaidEvent(
                 order.getId(),
                 order.getOrderNumber(),

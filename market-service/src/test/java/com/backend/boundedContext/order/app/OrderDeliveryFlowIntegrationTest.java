@@ -47,9 +47,9 @@ import com.backend.shared.product.out.ProductApi;
 
 /**
  * [QA] PR 4 배송 흐름을 실제 DB(로컬 Docker PostgreSQL)·실제 트랜잭션·실제 EventPublisher(outbox)로 확인한다.
- * - 결제 성공 + 배송지 → outbox에 OrderPaidEvent 1행, 배송지 없음·잔액 부족 → 0행(롤백)
+ * - 결제 성공 → outbox에 OrderPaidEvent 1행, 잔액 부족 → 0행(롤백)
  * - delivery가 죽어 있으면(실제 DeliveryApiClient가 닫힌 포트로 접속) 주문 상세는 예외 없이 deliveryUnavailable = true
- * - DB에서 다시 읽은 주문으로 구매 확정: 배송지 있음 + 미배송 → 409 ORDER_NOT_DELIVERED, 배송지 없음 → 지금처럼 확정
+ * - DB에서 다시 읽은 주문으로 구매 확정: 미배송 → 409 ORDER_NOT_DELIVERED, 배송 완료 → 확정
  * - 수동 구매 확정과 배송 완료 반영이 동시에 와도 예외(잠금·버전 충돌) 없이 결과 하나
  * - 이 흐름의 로그에 배송지(수령인·전화·주소)가 나오지 않는다
  * 결제·회원·상품 조회는 다른 서비스(또는 다른 컨텍스트)라 목으로 둔다.
@@ -98,9 +98,9 @@ class OrderDeliveryFlowIntegrationTest {
     // ---------- OrderPaidEvent 발행 (outbox 실제 저장) ----------
 
     @Test
-    @DisplayName("결제 성공 + 배송지: outbox에 OrderPaidEvent가 정확히 1행 저장되고 배송지·항목이 담긴다")
-    void pay_withAddress_savesOneOrderPaidEvent() {
-        long orderId = saveCreatedOrder(true);
+    @DisplayName("결제 성공: outbox에 OrderPaidEvent가 정확히 1행 저장되고 배송지·항목이 담긴다")
+    void pay_savesOneOrderPaidEvent() {
+        long orderId = saveCreatedOrder();
         given(paymentApi.pay(any())).willReturn(new PayResultDto(900L, PayResultStatus.PAID, 0, 0));
 
         orderFacade.payOrder(buyerId, orderId);
@@ -113,21 +113,9 @@ class OrderDeliveryFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("결제 성공 + 배송지 없음(지금 프론트): OrderPaidEvent를 저장하지 않는다")
-    void pay_withoutAddress_savesNothing() {
-        long orderId = saveCreatedOrder(false);
-        given(paymentApi.pay(any())).willReturn(new PayResultDto(901L, PayResultStatus.PAID, 0, 0));
-
-        orderFacade.payOrder(buyerId, orderId);
-
-        assertThat(outboxRows(orderId, "OrderPaidEvent")).isEmpty();
-        assertThat(status(orderId)).isEqualTo(OrderStatus.PAID);
-    }
-
-    @Test
-    @DisplayName("결제 실패(잔액 부족) + 배송지: 402, 주문은 PAYMENT_FAILED(다시 결제 가능)로 커밋되고 OrderPaidEvent는 0행")
+    @DisplayName("결제 실패(잔액 부족): 402, 주문은 PAYMENT_FAILED(다시 결제 가능)로 커밋되고 OrderPaidEvent는 0행")
     void pay_insufficientBalance_rollsBack() {
-        long orderId = saveCreatedOrder(true);
+        long orderId = saveCreatedOrder();
         given(paymentApi.pay(any())).willReturn(
                 new PayResultDto(null, PayResultStatus.FAILED_INSUFFICIENT_BALANCE, 5_000, 10_000));
 
@@ -145,7 +133,7 @@ class OrderDeliveryFlowIntegrationTest {
     @Test
     @DisplayName("delivery가 죽어 있어도 주문 상세는 예외 없이 응답하고 deliveryUnavailable = true, 배송지는 그대로 준다")
     void detail_deliveryDown_unavailable(CapturedOutput output) {
-        long orderId = savePaidOrder(true, null);
+        long orderId = savePaidOrder(null);
 
         OrderDetailResponse detail = orderFacade.getOrderDetail(buyerId, orderId);
 
@@ -156,24 +144,12 @@ class OrderDeliveryFlowIntegrationTest {
         assertNoShippingAddressInLogs(output);
     }
 
-    @Test
-    @DisplayName("배송지 없는 주문은 delivery가 죽어 있어도 부르지 않으므로 deliveryUnavailable = false")
-    void detail_noAddress_doesNotCallDelivery(CapturedOutput output) {
-        long orderId = savePaidOrder(false, null);
-
-        OrderDetailResponse detail = orderFacade.getOrderDetail(buyerId, orderId);
-
-        assertThat(detail.deliveryUnavailable()).isFalse();
-        assertThat(detail.shippingAddress()).isNull();
-        assertThat(output).doesNotContain("배송 정보 조회에 실패해 주문 상세를 배송 정보 없이 응답합니다: orderId=" + orderId);
-    }
-
     // ---------- 구매 확정 (DB에서 다시 읽은 주문) ----------
 
     @Test
-    @DisplayName("배송지 있음 + 미배송 주문을 확정하면 409 ORDER_NOT_DELIVERED, 주문은 PAID로 남고 OrderConfirmedEvent 없음")
+    @DisplayName("미배송 주문을 확정하면 409 ORDER_NOT_DELIVERED, 주문은 PAID로 남고 OrderConfirmedEvent 없음")
     void confirm_notDelivered_409() {
-        long orderId = savePaidOrder(true, null);
+        long orderId = savePaidOrder(null);
 
         assertThatThrownBy(() -> orderFacade.confirmOrder(buyerId, orderId))
                 .isInstanceOf(DomainException.class)
@@ -185,23 +161,9 @@ class OrderDeliveryFlowIntegrationTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문(배송지 컬럼 모두 null로 저장)은 다시 읽어도 배송지 없음으로 보고 지금처럼 확정된다")
-    void confirm_noAddress_confirmsLikeBefore() {
-        long orderId = savePaidOrder(false, null);
-
-        Order reloaded = orderRepository.findById(orderId).orElseThrow();
-        assertThat(reloaded.hasShippingAddress()).isFalse();
-
-        orderFacade.confirmOrder(buyerId, orderId);
-
-        assertThat(status(orderId)).isEqualTo(OrderStatus.CONFIRMED);
-        assertThat(outboxRows(orderId, "OrderConfirmedEvent")).hasSize(1);
-    }
-
-    @Test
     @DisplayName("배송 완료가 반영된 뒤(컨슈머 경로)에는 수동 확정이 된다")
     void confirm_afterMarkDelivered() {
-        long orderId = savePaidOrder(true, null);
+        long orderId = savePaidOrder(null);
 
         orderFacade.markDelivered(orderId, LocalDateTime.now());
         orderFacade.confirmOrder(buyerId, orderId);
@@ -215,7 +177,7 @@ class OrderDeliveryFlowIntegrationTest {
         ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             for (int round = 0; round < 5; round++) {
-                long orderId = savePaidOrder(true, null);
+                long orderId = savePaidOrder(null);
                 LocalDateTime deliveredAt = LocalDateTime.of(2026, 11, 7, 10, 0);
                 CountDownLatch start = new CountDownLatch(1);
 
@@ -256,7 +218,7 @@ class OrderDeliveryFlowIntegrationTest {
     @Test
     @DisplayName("결제·배송 완료 반영·확정 실패 흐름의 로그에 수령인·전화번호·주소가 나오지 않는다")
     void flowLogs_haveNoShippingAddress(CapturedOutput output) {
-        long orderId = saveCreatedOrder(true);
+        long orderId = saveCreatedOrder();
         given(paymentApi.pay(any())).willReturn(new PayResultDto(902L, PayResultStatus.PAID, 0, 0));
 
         orderFacade.payOrder(buyerId, orderId);
@@ -274,16 +236,16 @@ class OrderDeliveryFlowIntegrationTest {
         assertThat(output.getAll()).doesNotContain(RECEIVER, PHONE, ADDRESS, DETAIL);
     }
 
-    private long saveCreatedOrder(boolean withAddress) {
-        Long id = transactionTemplate.execute(status -> orderRepository.save(newOrder(withAddress, LocalDateTime.now())).getId());
+    private long saveCreatedOrder() {
+        Long id = transactionTemplate.execute(status -> orderRepository.save(newOrder(LocalDateTime.now())).getId());
         orderIds.add(id);
         return id;
     }
 
-    private long savePaidOrder(boolean withAddress, LocalDateTime deliveredAt) {
+    private long savePaidOrder(LocalDateTime deliveredAt) {
         Long id = transactionTemplate.execute(status -> {
             LocalDateTime now = LocalDateTime.now();
-            Order order = newOrder(withAddress, now.minusMinutes(1));
+            Order order = newOrder(now.minusMinutes(1));
             order.pay(now);
             if (deliveredAt != null) {
                 order.markDelivered(deliveredAt);
@@ -294,10 +256,10 @@ class OrderDeliveryFlowIntegrationTest {
         return id;
     }
 
-    private Order newOrder(boolean withAddress, LocalDateTime createdAt) {
+    private Order newOrder(LocalDateTime createdAt) {
         return Order.create(buyerId, null,
                 List.of(new OrderItemSpec(null, 10L, optionId, 2L, "립스틱", "기본", "상점", 10_000, 1)),
-                withAddress ? ShippingAddress.of(RECEIVER, PHONE, "06236", ADDRESS, DETAIL, "문 앞") : null,
+                ShippingAddress.of(RECEIVER, PHONE, "06236", ADDRESS, DETAIL, "문 앞"),
                 createdAt, 15);
     }
 

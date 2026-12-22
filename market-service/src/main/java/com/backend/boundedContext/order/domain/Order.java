@@ -130,23 +130,16 @@ public class Order extends BaseIdAndTime {
     @OrderBy("id asc")
     private List<OrderStatusHistory> statusHistories = new ArrayList<>();
 
-    // 주문생성
-    public static Order create(Long buyerId, List<OrderItemSpec> specs, LocalDateTime now, int expireMinutes) {
-        return create(buyerId, null, specs, now, expireMinutes);
-    }
-
-    // 주문생성 (멱등 키 포함, 배송지 없음)
-    public static Order create(Long buyerId, String idempotencyKey, List<OrderItemSpec> specs, LocalDateTime now, int expireMinutes) {
-        return create(buyerId, idempotencyKey, specs, null, now, expireMinutes);
-    }
-
-    // 주문생성 (멱등 키·배송지 포함). shippingAddress는 null이면 배송지 없는 주문(결제 기준으로 구매 확정)
+    // 주문생성. idempotencyKey는 키 없이 만든 주문이면 null, 배송지는 필수
     public static Order create(Long buyerId, String idempotencyKey, List<OrderItemSpec> specs, ShippingAddress shippingAddress,
                                LocalDateTime now, int expireMinutes) {
         if (specs == null || specs.isEmpty()) {
             throw new DomainException(OrderErrorCode.ORDER_ITEM_EMPTY);
         }
         validateNoDuplicateOption(specs);
+        if (shippingAddress == null) {
+            throw new IllegalArgumentException("배송지가 없습니다. buyerId=" + buyerId);   // 요청 검증(@NotNull)이 먼저 막는다
+        }
 
         Order order = new Order();
         order.orderNumber = generateOrderNumber(now);
@@ -331,17 +324,12 @@ public class Order extends BaseIdAndTime {
         changeStatus(OrderStatus.CANCELED, reason);   // 주문이력도 함께 쌓임
     }
 
-    // 배송지가 있는 주문인지 (배송 흐름을 타는 주문). 배송지 컬럼이 모두 null이면 JPA가 shippingAddress를 null로 읽는다
-    public boolean hasShippingAddress() {
-        return shippingAddress != null && shippingAddress.getReceiverName() != null;
-    }
-
-    // 구매 확정 - 결제 완료 주문만 가능. 배송지가 있는 주문은 배송 완료 뒤에만 (배송 기능 이전 주문은 배송 데이터가 없어 제외)
+    // 구매 확정 - 결제 완료 주문만, 배송 완료 뒤에만 가능
     public void confirm(ConfirmType confirmType, LocalDateTime now) {
         if (status != OrderStatus.PAID) {
             throw new DomainException(OrderErrorCode.ORDER_NOT_CONFIRMABLE);
         }
-        if (hasShippingAddress() && deliveredAt == null) {
+        if (deliveredAt == null) {
             throw new DomainException(OrderErrorCode.ORDER_NOT_DELIVERED);
         }
 
@@ -353,7 +341,6 @@ public class Order extends BaseIdAndTime {
     /**
      * 반품 요청: 주문당 1회 → PAID → 배송 완료 → 사유 순으로 확인한다.
      * 기한은 "구매 확정 전까지": 배송 완료 7일이 지나도 아직 자동 확정 전(PAID)이면 받는다.
-     * 배송지 없는 주문(배송 흐름 이전 경로)은 PAID면 받는다.
      */
     public void requestReturn(ReturnReasonCode reasonCode, String reason, LocalDateTime now) {
         if (returnRequestedAt != null) {
@@ -362,7 +349,7 @@ public class Order extends BaseIdAndTime {
         if (status != OrderStatus.PAID) {
             throw new DomainException(OrderErrorCode.ORDER_STATE_INVALID);        // 결제 전·결제 중·확정·취소
         }
-        if (hasShippingAddress() && deliveredAt == null) {
+        if (deliveredAt == null) {
             throw new DomainException(OrderErrorCode.ORDER_NOT_DELIVERED);
         }
         if (reasonCode == ReturnReasonCode.OTHER && (reason == null || reason.isBlank())) {
@@ -448,13 +435,11 @@ public class Order extends BaseIdAndTime {
         changeStatus(OrderStatus.PAID, reason);
     }
 
-    // 자동 구매 확정 대상 여부
+    // 자동 구매 확정 대상 여부 - 결제 완료 상태이고 배송 완료 후 autoConfirmDays일이 지난 대상
     public boolean isAutoConfirmable(LocalDateTime now, int autoConfirmDays) {
-        if (status != OrderStatus.PAID) {
-            return false;
-        }
-        LocalDateTime base = hasShippingAddress() ? deliveredAt : paidAt;
-        return base != null && !now.isBefore(base.plusDays(autoConfirmDays));
+        return status == OrderStatus.PAID
+                && deliveredAt != null
+                && !now.isBefore(deliveredAt.plusDays(autoConfirmDays));
     }
 
     // 배송 완료 기록 (DeliveryCompletedEvent 컨슈머). 같은 배송 완료가 두 번 와도 처음 값을 유지한다

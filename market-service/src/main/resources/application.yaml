@@ -194,7 +194,7 @@ custom:
   order:
     cartMaxQuantity: 99       # 장바구니 최대 수량
     expireMinutes: 15          # 주문 생성 후 결제 제한 시간(분)
-    autoConfirmDays: 7         # 배송 완료 후(배송지 없는 주문은 결제 후) 자동 구매 확정(일)
+    autoConfirmDays: 7         # 배송 완료 후 자동 구매 확정(일)
     autoConfirmIntervalSeconds: 3600   # 자동 구매 확정 스케줄러 실행 간격(초). 7일 경과 후 최대 이 시간만큼 늦게 확정된다
     schedulerBatchSize: 100            # 주문 스케줄러(자동 구매 확정·결제 만료)가 한 번에 조회하는 주문 수
     expireGraceMinutes: 1              # 결제 만료 시각 후 만료 취소까지 기다리는 시간(분)

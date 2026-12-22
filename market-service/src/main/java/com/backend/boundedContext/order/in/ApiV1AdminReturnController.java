@@ -72,7 +72,7 @@ public class ApiV1AdminReturnController {
     @Operation(
             summary = "반품 거절",
             description = "주문을 결제 완료(PAID)로 되돌립니다. 거절 사유는 필수이고 구매자 주문 상세에 보입니다. "
-                    + "배송 완료(배송지 없는 주문은 결제 완료) 후 7일이 이미 지났으면 바로 구매 확정(CONFIRMED, confirmType RETURN_REJECTED)합니다. "
+                    + "배송 완료 후 7일이 이미 지났으면 바로 구매 확정(CONFIRMED, confirmType RETURN_REJECTED)합니다. "
                     + "7일 전이면 PAID로 두고 원래 기준일에 자동 구매 확정됩니다. 거절된 주문은 다시 반품을 요청할 수 없습니다.")
     @ApiResponse(responseCode = "200", description = "200-1 거절 완료(status: PAID, confirmType: null 또는 status: CONFIRMED, confirmType: RETURN_REJECTED)")
     @ApiResponse(responseCode = "400", description = "400-VALIDATION_FAILED 사유 없음·공백·300자 초과 / 400-INVALID_REQUEST 본문 형식 오류")

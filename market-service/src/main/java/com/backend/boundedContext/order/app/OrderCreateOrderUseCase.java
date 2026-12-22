@@ -71,7 +71,6 @@ public class OrderCreateOrderUseCase {
         return create(buyerId, idempotencyKey, cartItemIds, expectedTotalPrice, shippingAddress, OrderCouponSelection.NONE);
     }
 
-    // shippingAddress: null이면 배송지 없는 주문 (프론트가 붙기 전까지 선택 값)
     public OrderCreateResponse create(Long buyerId, String idempotencyKey, List<Long> cartItemIds, long expectedTotalPrice,
                                       ShippingAddressRequest shippingAddress, OrderCouponSelection coupons) {
         // 탈퇴한 회원은 남은 Access Token으로 주문할 수 없게 401 (재고가 차감되지 않도록)
@@ -123,7 +122,7 @@ public class OrderCreateOrderUseCase {
                 .map(item -> toSpec(item, options.get(item.getOptionId()), sellerNames))
                 .toList();
         Order order = Order.create(buyerId, idempotencyKey, specs,
-                shippingAddress == null ? null : shippingAddress.toShippingAddress(),
+                shippingAddress.toShippingAddress(),
                 LocalDateTime.now(), orderPolicy.getExpireMinutes());
 
         // 쿠폰이 없으면 배송비를 뺀 결제 금액 = 상품 금액 합계라 저장 전에 바로 확인한다
