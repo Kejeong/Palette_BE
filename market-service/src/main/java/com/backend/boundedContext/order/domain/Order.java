@@ -61,25 +61,9 @@ public class Order extends BaseIdAndTime {
     @Column(nullable = false, length = 30)
     private OrderStatus status;
 
-    // 상품 금액 합계 (단가 x 수량의 합, 할인 전)
-    @Column(nullable = false)
-    private long totalPrice;
-
-    // 상품 쿠폰 할인 합계 (항목별 할인의 합)
-    @Column(nullable = false)
-    private long productDiscountAmount;
-
-    // 장바구니 쿠폰 할인액
-    @Column(nullable = false)
-    private long cartCouponDiscountAmount;
-
-    // 배송비. 주문 생성 때 상품 쿠폰 할인 후 상품 금액 합계로 정하고 다시 계산하지 않는다
-    @Column(nullable = false)
-    private long shippingFee;
-
-    // 결제 금액 = 상품 금액 합계 - 상품 쿠폰 할인 - 장바구니 쿠폰 할인 + 배송비
-    @Column(nullable = false)
-    private long payAmount;
+    // 금액 (상품 금액 합계, 쿠폰 할인, 배송비, 결제 금액)
+    @Embedded
+    private OrderAmounts amounts;
 
     @Column(nullable = false)
     private LocalDateTime expiresAt;
@@ -173,10 +157,10 @@ public class Order extends BaseIdAndTime {
         order.expiresAt = now.plusMinutes(expireMinutes);
 
         specs.forEach(spec -> order.items.add(OrderItem.create(order, spec)));
-        order.totalPrice = order.items.stream()
+        // 할인·배송비는 applyProductCouponDiscount, applyShippingFee, applyCartCouponDiscount로 반영
+        order.amounts = OrderAmounts.of(order.items.stream()
                 .mapToLong(OrderItem::getLineAmount)
-                .sum();
-        order.payAmount = order.totalPrice;   // 할인·배송비는 applyProductCouponDiscount, applyShippingFee, applyCartCouponDiscount로 반영
+                .sum());
 
         return order;
     }
@@ -192,46 +176,51 @@ public class Order extends BaseIdAndTime {
                 .orElseThrow(() -> new IllegalArgumentException("주문에 없는 항목입니다. orderItemId=" + orderItemId));
 
         item.applyCouponDiscount(discountAmount);
-        this.productDiscountAmount = items.stream().mapToLong(OrderItem::getDiscountAmount).sum();
-        recalculatePayAmount();
-    }
-
-    // 상품 쿠폰 할인 후 상품 금액 합계 (장바구니 쿠폰 최소 주문 금액과 배송비의 기준)
-    public long getProductSubtotal() {
-        return totalPrice - productDiscountAmount;
+        this.amounts = amounts.withProductDiscount(items.stream().mapToLong(OrderItem::getDiscountAmount).sum());
     }
 
     /**
-     * 장바구니 쿠폰 할인을 반영한다 (주문 생성 때, 상품 쿠폰 다음). 할인은 상품 쿠폰 할인 후 상품 금액 합계를 넘을 수 없다.
+     * 장바구니 쿠폰 할인을 반영한다 (주문 생성 때, 상품 쿠폰 다음). 할인은 할인 후 상품 금액보다 작아야 한다.
      */
     public void applyCartCouponDiscount(long cartCouponDiscountAmount) {
-        // 정책상 결제 금액이 0원이 되는 일은 없다(장바구니 쿠폰 할인액 < 최소 주문 금액 <= 상품 금액). 들어오면 코드 오류
-        if (cartCouponDiscountAmount < 0 || cartCouponDiscountAmount >= getProductSubtotal()) {
-            throw new IllegalArgumentException("장바구니 쿠폰 할인액이 올바르지 않습니다. orderId=" + getId()
-                    + ", cartCouponDiscountAmount=" + cartCouponDiscountAmount);
-        }
-        this.cartCouponDiscountAmount = cartCouponDiscountAmount;
-        recalculatePayAmount();
+        this.amounts = amounts.withCartCouponDiscount(cartCouponDiscountAmount);
     }
 
     /**
      * 배송비를 반영한다 (주문 생성 때, 상품 쿠폰 할인 다음). 배송비는 OrderPolicy.shippingFeeFor(getProductSubtotal())로 정한다.
      */
     public void applyShippingFee(long shippingFee) {
-        if (shippingFee < 0) {
-            throw new IllegalArgumentException("배송비가 올바르지 않습니다. orderId=" + getId() + ", shippingFee=" + shippingFee);
-        }
-        this.shippingFee = shippingFee;
-        recalculatePayAmount();
+        this.amounts = amounts.withShippingFee(shippingFee);
+    }
+
+    public long getTotalPrice() {
+        return amounts.getTotalPrice();
+    }
+
+    public long getProductDiscountAmount() {
+        return amounts.getProductDiscountAmount();
+    }
+
+    public long getCartCouponDiscountAmount() {
+        return amounts.getCartCouponDiscountAmount();
+    }
+
+    public long getShippingFee() {
+        return amounts.getShippingFee();
+    }
+
+    public long getPayAmount() {
+        return amounts.getPayAmount();
+    }
+
+    // 상품 쿠폰 할인 후 상품 금액 합계 (장바구니 쿠폰 최소 주문 금액과 배송비의 기준)
+    public long getProductSubtotal() {
+        return amounts.getProductSubtotal();
     }
 
     // 배송비를 뺀 결제 금액 (쿠폰 할인 후). 주문 생성 때 장바구니의 예상 금액(expectedTotalPrice)과 비교하는 값
     public long getPayAmountBeforeShipping() {
-        return payAmount - shippingFee;
-    }
-
-    private void recalculatePayAmount() {
-        this.payAmount = totalPrice - productDiscountAmount - cartCouponDiscountAmount + shippingFee;
+        return amounts.getPayAmountBeforeShipping();
     }
 
     // 결제 대기 상태 확인
