@@ -44,8 +44,9 @@ class OrderCancelOrderUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        // 취소 + 재고 복원까지 실제 흐름으로 검증하려고 OrderCancelSupport는 실제 객체를 쓴다
-        useCase = new OrderCancelOrderUseCase(orderRepository, new OrderCancelSupport(productApi, orderCouponPort));
+        // 취소 + 재고 복원까지 실제 흐름으로 검증하려고 OrderLocker와 OrderCancelSupport는 실제 객체를 쓴다
+        useCase = new OrderCancelOrderUseCase(new OrderLocker(orderRepository, productApi),
+                new OrderCancelSupport(productApi, orderCouponPort));
     }
 
     private static final Long BUYER_ID = 3L;

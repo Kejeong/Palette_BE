@@ -23,6 +23,7 @@ public class OrderExpireOrdersUseCase {
 
     private final OrderRepository orderRepository;
     private final OrderPolicy orderPolicy;
+    private final OrderLocker orderLocker;
     private final OrderCancelSupport orderCancelSupport;
 
     // 만료 처리 대상 주문 id 조회
@@ -33,14 +34,8 @@ public class OrderExpireOrdersUseCase {
 
     // 주문 한 건 만료 취소
     public boolean expire(Long orderId, LocalDateTime now) {
-        // 상품 -> 주문 잠금
-        List<Long> productIds = orderRepository.findProductIdsByOrderId(orderId);
-        if (productIds.isEmpty()) {
-            return false;
-        }
-        orderCancelSupport.lockProducts(productIds);
-
-        Optional<Order> found = orderRepository.findByIdForUpdate(orderId);
+        // 조회 이후 결제·취소가 먼저 반영됐을 수 있어, 잠근 뒤 대상인지 다시 확인한다
+        Optional<Order> found = orderLocker.lockWithProducts(orderId);
         if (found.isEmpty() || !found.get().isExpirable(now, orderPolicy.getExpireGraceMinutes())) {
             return false;
         }

@@ -92,7 +92,7 @@ class OrderAdminReturnUseCaseTest {
 
         @BeforeEach
         void setUp() {
-            useCase = new OrderApproveReturnUseCase(orderRepository, productApi, eventPublisher);
+            useCase = new OrderApproveReturnUseCase(new OrderLocker(orderRepository, productApi), productApi, eventPublisher);
             order = returnRequestedOrder(LocalDateTime.now().minusDays(2));
             given(orderRepository.findProductIdsByOrderId(ORDER_ID)).willReturn(List.of(10L, 11L));
             given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));

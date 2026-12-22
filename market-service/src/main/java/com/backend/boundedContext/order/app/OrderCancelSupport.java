@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.util.Collection;
 
 /**
  * 결제 전 주문 취소 공통 처리
@@ -23,11 +22,6 @@ public class OrderCancelSupport {
 
     private final ProductApi productApi;
     private final OrderCouponPort orderCouponPort;
-
-    // 상품부터 먼저 잠금한다.
-    public void lockProducts(Collection<Long> productIds) {
-        productApi.lockProductsForOrderChange(productIds);
-    }
 
     public void cancel(Order order, OrderCancelType cancelType, String reason, LocalDateTime now) {
         order.cancel(cancelType, reason, now);   // 결제 대기가 아니면 409-ORDER_NOT_CANCELABLE, 재고 복원 안 함

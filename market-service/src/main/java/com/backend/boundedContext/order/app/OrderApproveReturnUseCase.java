@@ -5,7 +5,6 @@ import com.backend.boundedContext.order.domain.OrderErrorCode;
 import com.backend.boundedContext.order.domain.OrderItem;
 import com.backend.boundedContext.order.domain.ReturnItemDecision;
 import com.backend.boundedContext.order.in.dto.ReturnResultResponse;
-import com.backend.boundedContext.order.out.OrderRepository;
 import com.backend.global.eventPublisher.EventPublisher;
 import com.backend.global.exception.DomainException;
 import com.backend.shared.order.event.OrderReturnedEvent;
@@ -29,20 +28,13 @@ import java.util.List;
 @RequiredArgsConstructor
 public class OrderApproveReturnUseCase {
 
-    private final OrderRepository orderRepository;
+    private final OrderLocker orderLocker;
     private final ProductApi productApi;
     private final EventPublisher eventPublisher;
 
     public ReturnResultResponse approve(Long orderId, List<ReturnItemDecision> decisions) {
-        // 잠금 순서: 상품 -> 주문 (상품 판매 중지·삭제가 상품을 잠근 뒤 주문을 잠그므로 반대로 잡으면 데드락)
-        List<Long> productIds = orderRepository.findProductIdsByOrderId(orderId);
-        if (productIds.isEmpty()) {
-            throw new DomainException(OrderErrorCode.ORDER_NOT_FOUND);
-        }
-        productApi.lockProductsForOrderChange(productIds);
-
         // 다른 관리자의 승인·거절과 겹칠 수 있어 주문 행을 잠근 뒤 상태를 다시 본다. 뒤에 온 쪽은 409-ORDER_STATE_INVALID
-        Order order = orderRepository.findByIdForUpdate(orderId)
+        Order order = orderLocker.lockWithProducts(orderId)
                 .orElseThrow(() -> new DomainException(OrderErrorCode.ORDER_NOT_FOUND));
 
         LocalDateTime now = LocalDateTime.now();
