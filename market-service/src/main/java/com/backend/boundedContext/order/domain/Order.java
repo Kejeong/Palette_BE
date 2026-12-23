@@ -36,14 +36,14 @@ import java.util.UUID;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Order extends BaseIdAndTime {
-    // 주문번호
     private static final String ORDER_NUMBER_PREFIX = "ORD-";
-    // 결제 대기 상태: 결제·취소·만료·판매 중지 취소 대상. 결제 중(PAYING)은 결과를 기다리므로 넣지 않는다
+
+    // 결제 대기. PAYING은 결제 결과를 기다리는 중이라 취소·만료할 수 없어 넣지 않는다
     public static final List<OrderStatus> PAYMENT_PENDING_STATUSES = List.of(OrderStatus.CREATED, OrderStatus.PAYMENT_FAILED);
-    // 결제가 끝나지 않은 상태 (결제 대기 + 결제 중): 장바구니 "결제 대기 주문의 옵션"과 주문 생성 중복 검사
+    // 결제가 끝나지 않은 상태. 같은 옵션을 다시 주문하지 못하게 막을 때 쓴다
     public static final List<OrderStatus> PAYMENT_UNFINISHED_STATUSES = List.of(
             OrderStatus.CREATED, OrderStatus.PAYING, OrderStatus.PAYMENT_FAILED);
-    // 진행 중 주문 상태 (회원 탈퇴 검사, 판매자 진행 중 판매)
+    // 진행 중인 주문. 회원 탈퇴와 판매자의 진행 중 판매를 확인할 때 쓴다
     public static final List<OrderStatus> ACTIVE_STATUSES = List.of(
             OrderStatus.CREATED, OrderStatus.PAYING, OrderStatus.PAYMENT_FAILED, OrderStatus.PAID, OrderStatus.RETURN_REQUESTED);
 
@@ -284,12 +284,6 @@ public class Order extends BaseIdAndTime {
         if (status != OrderStatus.PAYING) {
             throw new IllegalStateException("결제 중인 주문만 결제 결과를 반영할 수 있습니다. orderId=" + getId() + ", status=" + status);
         }
-    }
-
-    // 결제 시작과 성공 반영을 한 번에 (테스트 준비용: 결제 완료 주문 만들기)
-    public void pay(LocalDateTime now) {
-        startPaying("ORDER-" + getId() + "-PAY-" + UUID.randomUUID(), now);
-        completePayment(now);
     }
 
     // 주문 취소

@@ -54,7 +54,7 @@ class OrderAutoConfirmOrdersUseCaseTest {
         Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), DELIVERED_AT.minusDays(2).minusMinutes(1), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
-        order.pay(DELIVERED_AT.minusDays(2));
+        OrderFixtures.pay(order, DELIVERED_AT.minusDays(2));
         order.markDelivered(DELIVERED_AT);
         return order;
     }

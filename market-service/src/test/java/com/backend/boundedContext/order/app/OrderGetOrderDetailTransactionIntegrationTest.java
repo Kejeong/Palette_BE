@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -139,7 +140,7 @@ class OrderGetOrderDetailTransactionIntegrationTest {
                         new OrderItemSpec(null, 10L, optionId, 2L, "립스틱", "기본", "상점", 10_000, 2)),
                 ShippingAddress.of("홍길동", "01012345678", "06236", "서울 강남구 테헤란로 1", "101호", null),
                 now, 15);
-        order.pay(now);
+        OrderFixtures.pay(order, now);
         Long id = transactionTemplate.execute(status -> orderRepository.save(order).getId());
         orderIds.add(id);
         return id;

@@ -101,7 +101,7 @@ class OrderExpireOrdersUseCaseTest {
     @DisplayName("expire: 조회 후 결제가 먼저 끝나 PAID면 건너뛰고 재고를 복원하지 않는다")
     void expire_paid() {
         Order order = pendingOrder();
-        order.pay(EXPIRES_AT.minusSeconds(1));   // 만료 직전 결제
+        OrderFixtures.pay(order, EXPIRES_AT.minusSeconds(1));   // 만료 직전 결제
         given(orderRepository.findProductIdsByOrderId(ORDER_ID)).willReturn(List.of(PRODUCT_ID));
         given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
 

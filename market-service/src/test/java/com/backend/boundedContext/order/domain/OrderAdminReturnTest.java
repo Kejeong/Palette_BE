@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.domain;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.shared.order.dto.ReturnReasonCode;
 import com.backend.global.exception.DomainException;
 import com.backend.shared.order.dto.OrderStatus;
@@ -188,7 +189,7 @@ class OrderAdminReturnTest {
                 ShippingAddress.of("김수령", "01012345678", "06236", "서울 강남구 테헤란로 1", "101호", null), NOW, 15);
         ReflectionTestUtils.setField(order.getItems().get(0), "id", ITEM_1);   // 저장 전이라 항목 id를 붙인다
         ReflectionTestUtils.setField(order.getItems().get(1), "id", ITEM_2);
-        order.pay(PAID_AT);
+        OrderFixtures.pay(order, PAID_AT);
         order.markDelivered(DELIVERED_AT);
         return order;
     }

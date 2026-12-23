@@ -161,7 +161,7 @@ class OrderPayAndCancelCouponTest {
     @DisplayName("결제 전 취소: 이미 결제된 주문이면 409-ORDER_NOT_CANCELABLE이고 쿠폰을 해제하지 않는다")
     void cancelPaidOrderKeepsCoupons() {
         Order order = discountedOrder();
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
 
         assertThatThrownBy(() -> new OrderCancelSupport(productApi, orderCouponPort)
                 .cancel(order, OrderCancelType.USER, "단순 변심", LocalDateTime.now()))

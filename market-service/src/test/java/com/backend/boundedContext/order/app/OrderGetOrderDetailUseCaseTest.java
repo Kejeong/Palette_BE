@@ -215,7 +215,7 @@ class OrderGetOrderDetailUseCaseTest {
                 ShippingAddress.of("홍길동", "01012345678", "06236", "서울 강남구 테헤란로 1", "101호", "문 앞"),
                 LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", orderId);
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
         return order;
     }
 
@@ -313,7 +313,7 @@ class OrderGetOrderDetailUseCaseTest {
     /** 결제 후 반품 요청한 주문 */
     private Order returnRequestedOrder(Long orderId) {
         Order order = order(orderId);
-        order.pay(RETURN_PAID_AT);
+        OrderFixtures.pay(order, RETURN_PAID_AT);
         order.markDelivered(RETURN_PAID_AT.plusDays(1));
         order.requestReturn(ReturnReasonCode.OTHER, "색상이 사진과 달라요", RETURN_REQUESTED_AT);
         return order;
@@ -408,7 +408,7 @@ class OrderGetOrderDetailUseCaseTest {
     @DisplayName("RETURNED가 아닌 주문은 결제 내역 조회가 실패해도 환불 상태 NONE (UNKNOWN은 반품 승인 주문만)")
     void refundStatus_notReturned_unavailable() {
         Order order = order(500L);
-        order.pay(RETURN_PAID_AT);
+        OrderFixtures.pay(order, RETURN_PAID_AT);
         given(orderRepository.findWithItemsByIdAndBuyerId(500L, BUYER_ID)).willReturn(Optional.of(order));
         given(paymentApi.getPaymentAttempts(500L))
                 .willThrow(new DomainException(GlobalErrorCode.EXTERNAL_SERVICE_ERROR));

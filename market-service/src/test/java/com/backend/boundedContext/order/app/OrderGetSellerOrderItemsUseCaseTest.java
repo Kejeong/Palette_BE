@@ -65,7 +65,7 @@ class OrderGetSellerOrderItemsUseCaseTest {
         Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(null, 10L, 100L, SELLER_ID, "약산성 토너", "300ml", "온결", 12_000, 3)), ORDERED_AT, 15);
         ReflectionTestUtils.setField(order, "id", 500L);
-        order.pay(ORDERED_AT.plusMinutes(1));
+        OrderFixtures.pay(order, ORDERED_AT.plusMinutes(1));
         OrderItem item = order.getItems().get(0);
         ReflectionTestUtils.setField(item, "id", 900L);
         return item;
@@ -110,7 +110,7 @@ class OrderGetSellerOrderItemsUseCaseTest {
         OrderItem item = order.getItems().get(0);
         ReflectionTestUtils.setField(item, "id", 900L);
         order.applyProductCouponDiscount(900L, 5_000);
-        order.pay(ORDERED_AT.plusMinutes(1));
+        OrderFixtures.pay(order, ORDERED_AT.plusMinutes(1));
         given(memberApi.findSellerByMemberId(MEMBER_ID)).willReturn(Optional.of(seller(SellerStatus.APPROVED)));
         given(orderItemRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(item), PAGE, 1));

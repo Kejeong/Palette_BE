@@ -124,7 +124,7 @@ class OrderGetOrdersUseCaseTest {
     void paidAt() {
         LocalDateTime now = LocalDateTime.now();
         Order order = orderAt(now, 502L, "립스틱");
-        order.pay(now);
+        OrderFixtures.pay(order, now);
         given(orderRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(order), PAGE, 1));
 
@@ -141,7 +141,7 @@ class OrderGetOrdersUseCaseTest {
     void deliveredAt() {
         LocalDateTime now = LocalDateTime.now();
         Order order = orderAt(now, 503L, "립스틱");
-        order.pay(now);
+        OrderFixtures.pay(order, now);
         order.markDelivered(now.plusDays(2));
         given(orderRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(order), PAGE, 1));

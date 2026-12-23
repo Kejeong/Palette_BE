@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderErrorCode;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
@@ -53,7 +54,7 @@ class OrderRequestReturnUseCaseTest {
                 ShippingAddress.of("김반품수령", "01011112222", "06236", "서울 강남구 반품로 1", "202호", "문 앞"),
                 PAID_AT.minusMinutes(1), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
-        order.pay(PAID_AT);
+        OrderFixtures.pay(order, PAID_AT);
         order.markDelivered(PAID_AT.plusDays(1));
         return order;
     }

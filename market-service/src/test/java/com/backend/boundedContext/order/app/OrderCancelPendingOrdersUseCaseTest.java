@@ -103,7 +103,7 @@ class OrderCancelPendingOrdersUseCaseTest {
     @DisplayName("잠그기 전에 결제가 끝나 PAID가 된 주문은 건너뛰고 재고를 복원하지 않는다")
     void cancel_skipPaid() {
         Order paid = pendingOrder(501L, new long[]{STOPPED_PRODUCT_ID, 100L, 1});
-        paid.pay(NOW.minusMinutes(1));
+        OrderFixtures.pay(paid, NOW.minusMinutes(1));
         Order pending = pendingOrder(502L, new long[]{STOPPED_PRODUCT_ID, 100L, 1});
         given(orderRepository.findIdsByProductIdsAndStatusIn(Set.of(STOPPED_PRODUCT_ID), PENDING)).willReturn(List.of(501L, 502L));
         given(orderRepository.findAllByIdInForUpdate(List.of(501L, 502L))).willReturn(List.of(paid, pending));

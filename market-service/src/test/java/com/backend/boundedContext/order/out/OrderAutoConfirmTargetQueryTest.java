@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.out;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -66,7 +67,7 @@ class OrderAutoConfirmTargetQueryTest {
                     List.of(new OrderItemSpec(null, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 1)),
                     ShippingAddress.of("홍길동", "01012345678", "06236", "서울 강남구 테헤란로 1", null, null),
                     paidAt.minusMinutes(1), 15);
-            order.pay(paidAt);
+            OrderFixtures.pay(order, paidAt);
             if (deliveredAt != null) {
                 order.markDelivered(deliveredAt);
             }

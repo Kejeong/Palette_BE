@@ -52,7 +52,7 @@ class OrderConfirmSupportTest {
     @DisplayName("결제 완료 주문을 확정하면 CONFIRMED가 되고, 확정 유형과 주문 항목 전체로 OrderConfirmedEvent를 발행한다")
     void confirm() {
         Order order = order();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
         order.markDelivered(NOW.plusHours(20));
         LocalDateTime confirmedAt = NOW.plusDays(1);
 
@@ -77,7 +77,7 @@ class OrderConfirmSupportTest {
     @DisplayName("자동 확정도 같은 메서드로 처리되고 확정 유형 AUTO로 이벤트를 발행한다")
     void confirm_auto() {
         Order order = order();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
         order.markDelivered(NOW.plusHours(20));
 
         confirmSupport.confirm(order, ConfirmType.AUTO, NOW.plusDays(7));

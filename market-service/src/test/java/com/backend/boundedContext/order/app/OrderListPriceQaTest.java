@@ -140,7 +140,7 @@ class OrderListPriceQaTest {
                 now, 15);
         ReflectionTestUtils.setField(order, "id", 500L);
         ReflectionTestUtils.setField(order.getItems().get(0), "id", 900L);
-        order.pay(now.plusMinutes(1));
+        OrderFixtures.pay(order, now.plusMinutes(1));
         order.markDelivered(now.plusHours(20));
         order.confirm(ConfirmType.MANUAL, now.plusDays(1));
 
@@ -160,7 +160,7 @@ class OrderListPriceQaTest {
         ReflectionTestUtils.setField(order, "id", 500L);
         OrderItem item = order.getItems().get(0);
         ReflectionTestUtils.setField(item, "id", 900L);
-        order.pay(now.plusMinutes(1));
+        OrderFixtures.pay(order, now.plusMinutes(1));
 
         SellerOrderItemResponse row = SellerOrderItemResponse.from(item);
 

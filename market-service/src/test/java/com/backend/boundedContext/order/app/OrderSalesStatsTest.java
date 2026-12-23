@@ -128,7 +128,7 @@ class OrderSalesStatsTest {
     /** paidAt에 결제한 주문. status가 있으면 결제 뒤 상태만 바꾼다 (취소·반품 흐름의 다른 조건 없이 집계만 본다) */
     private void paid(long productId, int quantity, LocalDateTime paidAt, OrderStatus status) {
         save(productId, quantity, paidAt.minusMinutes(1), order -> {   // 결제 가능 시간 안에 결제한다
-            order.pay(paidAt);
+            OrderFixtures.pay(order, paidAt);
             if (status != null) ReflectionTestUtils.setField(order, "status", status);
         });
     }

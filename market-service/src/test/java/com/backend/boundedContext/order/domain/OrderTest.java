@@ -112,7 +112,7 @@ class OrderTest {
     @DisplayName("결제 완료 주문은 취소할 수 없다")
     void cancel_paid_fail() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
 
         assertThatThrownBy(() -> order.cancel(OrderCancelType.USER, "구매자 취소", NOW.plusMinutes(1)))
                 .isInstanceOf(DomainException.class)
@@ -133,7 +133,7 @@ class OrderTest {
     @DisplayName("결제 완료 주문을 구매 확정하면 CONFIRMED가 되고 확정 정보와 이력이 남는다")
     void confirm_paid() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
         order.markDelivered(NOW.plusHours(20));
         LocalDateTime now = NOW.plusDays(1);
 
@@ -163,7 +163,7 @@ class OrderTest {
     @DisplayName("반품 요청 중인 주문은 구매 확정할 수 없다")
     void confirm_returnRequested_fail() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
         order.markDelivered(NOW.plusHours(20));
         order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, null, NOW.plusDays(1));
 
@@ -176,7 +176,7 @@ class OrderTest {
     @DisplayName("이미 구매 확정된 주문은 다시 확정할 수 없다")
     void confirm_twice_fail() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
         order.markDelivered(NOW.plusHours(20));
         order.confirm(ConfirmType.MANUAL, NOW.plusDays(1));
 
@@ -192,7 +192,7 @@ class OrderTest {
         assertThat(pending.isAutoConfirmable(NOW.plusDays(30), 7)).isFalse();
 
         Order returnRequested = createOrder();
-        returnRequested.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(returnRequested, NOW.plusMinutes(1));
         returnRequested.markDelivered(NOW.plusHours(20));
         returnRequested.requestReturn(ReturnReasonCode.DEFECTIVE, null, NOW.plusDays(1));
         assertThat(returnRequested.isAutoConfirmable(NOW.plusDays(30), 7)).isFalse();
@@ -224,7 +224,7 @@ class OrderTest {
         LocalDateTime later = NOW.plusDays(1);
 
         Order paid = createOrder();
-        paid.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(paid, NOW.plusMinutes(1));
         assertThat(paid.isExpirable(later, 1)).isFalse();
 
         Order canceled = createOrder();
@@ -256,7 +256,7 @@ class OrderTest {
     /** NOW + 1분에 결제하고 아직 배송 완료 전인 주문 */
     private Order paidOrder() {
         Order order = Order.create(1L, null, List.of(spec(10L, 10_000, 1)), address(), NOW, EXPIRE_MINUTES);
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
         return order;
     }
 
@@ -352,7 +352,7 @@ class OrderTest {
                 .extracting("resultCode").isEqualTo("409-PAYMENT_IN_PROGRESS");
 
         Order paid = createOrder();
-        paid.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(paid, NOW.plusMinutes(1));
         assertThatThrownBy(() -> paid.startPaying("K2", NOW.plusMinutes(2)))
                 .extracting("resultCode").isEqualTo("409-ORDER_STATE_INVALID");
 

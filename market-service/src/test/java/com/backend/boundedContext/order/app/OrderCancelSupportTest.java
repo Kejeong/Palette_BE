@@ -81,7 +81,7 @@ class OrderCancelSupportTest {
     @DisplayName("결제 완료 주문이면 409-ORDER_NOT_CANCELABLE이고 재고 복원을 요청하지 않는다")
     void cancel_paid() {
         Order order = order();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
 
         assertThatThrownBy(() -> cancelSupport.cancel(order, OrderCancelType.EXPIRED, "결제 시간 만료", NOW.plusMinutes(16)))
                 .isInstanceOf(DomainException.class)

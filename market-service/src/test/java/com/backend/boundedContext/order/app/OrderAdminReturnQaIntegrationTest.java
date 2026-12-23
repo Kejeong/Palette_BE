@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.BDDMockito.given;
@@ -421,7 +422,7 @@ class OrderAdminReturnQaIntegrationTest {
             order.applyShippingFee(2_500);
             orderRepository.saveAndFlush(order);
             productApi.deductStock(order.getItems().stream().map(OrderItem::toStockChangeDto).toList());
-            order.pay(paidAt);
+            OrderFixtures.pay(order, paidAt);
             order.markDelivered(deliveredAt);
             return order;
         });

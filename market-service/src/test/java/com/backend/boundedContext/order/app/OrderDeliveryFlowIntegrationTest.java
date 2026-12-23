@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -246,7 +247,7 @@ class OrderDeliveryFlowIntegrationTest {
         Long id = transactionTemplate.execute(status -> {
             LocalDateTime now = LocalDateTime.now();
             Order order = newOrder(now.minusMinutes(1));
-            order.pay(now);
+            OrderFixtures.pay(order, now);
             if (deliveredAt != null) {
                 order.markDelivered(deliveredAt);
             }

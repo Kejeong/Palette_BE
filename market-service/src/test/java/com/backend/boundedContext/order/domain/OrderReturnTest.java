@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.domain;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.shared.order.dto.ReturnReasonCode;
 import com.backend.global.exception.DomainException;
 import com.backend.shared.order.dto.ConfirmType;
@@ -246,7 +247,7 @@ class OrderReturnTest {
     /** PAID_AT에 결제하고 아직 배송 완료 전인 주문 */
     private static Order paidOrder() {
         Order order = Order.create(1L, null, List.of(spec()), address(), NOW, 15);
-        order.pay(PAID_AT);
+        OrderFixtures.pay(order, PAID_AT);
         return order;
     }
 

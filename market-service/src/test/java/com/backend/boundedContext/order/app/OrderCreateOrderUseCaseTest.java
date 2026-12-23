@@ -257,7 +257,7 @@ class OrderCreateOrderUseCaseTest {
         Order existing = OrderFixtures.order(BUYER_ID, "key-1", List.of(new OrderItemSpec(
                 1L, 10L, 100L, SELLER_ID, "상품100", "기본", "테스트상점", 15000, 1)), LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(existing, "id", ORDER_ID);
-        existing.pay(LocalDateTime.now());
+        OrderFixtures.pay(existing, LocalDateTime.now());
         given(orderSupport.getCartForUpdate(BUYER_ID)).willReturn(cartWith(100L, 1));
         given(orderRepository.findByBuyerIdAndIdempotencyKey(BUYER_ID, "key-1")).willReturn(Optional.of(existing));
 

@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -257,7 +258,7 @@ class OrderReturnIntegrationTest {
                     List.of(new OrderItemSpec(null, 10L, optionId, 2L, "립스틱", "기본", "상점", 10_000, 1)),
                     ShippingAddress.of(RECEIVER, PHONE, "06236", ADDRESS, DETAIL, "문 앞"),
                     paidAt.minusMinutes(1), 15);
-            order.pay(paidAt);
+            OrderFixtures.pay(order, paidAt);
             order.markDelivered(deliveredAt);
             return orderRepository.save(order).getId();
         });

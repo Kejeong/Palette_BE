@@ -58,7 +58,7 @@ class OrderConfirmOrderUseCaseTest {
     @DisplayName("결제 완료 주문을 확정하면 CONFIRMED·MANUAL로 응답하고 MANUAL 유형으로 OrderConfirmedEvent를 발행한다")
     void confirm() {
         Order order = order();
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
         order.markDelivered(LocalDateTime.now());
         given(orderRepository.findByIdAndBuyerIdForUpdate(ORDER_ID, BUYER_ID)).willReturn(Optional.of(order));
 
@@ -103,7 +103,7 @@ class OrderConfirmOrderUseCaseTest {
     @DisplayName("이미 구매 확정된 주문이면 409-ORDER_NOT_CONFIRMABLE이다")
     void alreadyConfirmed() {
         Order order = order();
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
         order.markDelivered(LocalDateTime.now());
         order.confirm(ConfirmType.AUTO, LocalDateTime.now());
         given(orderRepository.findByIdAndBuyerIdForUpdate(ORDER_ID, BUYER_ID)).willReturn(Optional.of(order));

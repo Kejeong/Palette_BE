@@ -87,7 +87,7 @@ class OrderCancelOrderUseCaseTest {
     @DisplayName("결제 완료 주문이면 409-ORDER_NOT_CANCELABLE이고 재고 복원을 요청하지 않는다")
     void paidOrder() {
         Order order = order(LocalDateTime.now());
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
         given(orderRepository.findProductIdsByOrderIdAndBuyerId(ORDER_ID, BUYER_ID)).willReturn(List.of(PRODUCT_ID));
         given(orderRepository.findByIdAndBuyerIdForUpdate(ORDER_ID, BUYER_ID)).willReturn(Optional.of(order));
 
