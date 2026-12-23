@@ -68,7 +68,7 @@ class OrderRequestReturnUseCaseTest {
 
         assertThat(response.orderId()).isEqualTo(ORDER_ID);
         assertThat(response.status()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-        assertThat(response.returnRequestedAt()).isNotNull().isEqualTo(order.getReturnRequestedAt());
+        assertThat(response.returnRequestedAt()).isNotNull().isEqualTo(order.getOrderReturn().getRequestedAt());
         InOrder inOrder = inOrder(memberApi, orderRepository);
         inOrder.verify(memberApi).checkActiveMember(BUYER_ID);
         inOrder.verify(orderRepository).findByIdAndBuyerIdForUpdate(ORDER_ID, BUYER_ID);

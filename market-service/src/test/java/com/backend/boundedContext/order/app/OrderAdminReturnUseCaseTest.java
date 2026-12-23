@@ -114,7 +114,7 @@ class OrderAdminReturnUseCaseTest {
             ArgumentCaptor<DomainEvent> event = ArgumentCaptor.forClass(DomainEvent.class);
             inOrder.verify(eventPublisher).publish(event.capture());
 
-            assertThat(event.getValue()).isEqualTo(new OrderReturnedEvent(ORDER_ID, BUYER_ID, 27_500, order.getReturnedAt(),
+            assertThat(event.getValue()).isEqualTo(new OrderReturnedEvent(ORDER_ID, BUYER_ID, 27_500, order.getOrderReturn().getReturnedAt(),
                     ReturnReasonCode.DEFECTIVE));
             assertThat(order.getPayAmount()).isEqualTo(27_500);   // 상품 25,000 + 배송비 2,500
         }

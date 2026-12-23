@@ -2,6 +2,7 @@ package com.backend.boundedContext.order.in.dto;
 
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItem;
+import com.backend.boundedContext.order.domain.OrderReturn;
 import com.backend.shared.order.dto.ReturnReasonCode;
 import com.backend.shared.order.dto.OrderStatus;
 
@@ -53,6 +54,7 @@ public record AdminReturnSummaryResponse(
     }
 
     public static AdminReturnSummaryResponse of(Order order, String buyerName) {
+        OrderReturn orderReturn = order.getOrderReturn();
         return new AdminReturnSummaryResponse(
                 order.getId(),
                 order.getOrderNumber(),
@@ -62,12 +64,12 @@ public record AdminReturnSummaryResponse(
                 order.getPayAmount(),
                 order.getShippingFee(),
                 order.getDeliveredAt(),
-                order.getReturnRequestedAt(),
-                order.getReturnReasonCode(),
-                order.getReturnReason(),
-                order.getReturnedAt(),
-                order.getReturnRejectedAt(),
-                order.getReturnRejectReason(),
+                orderReturn.getRequestedAt(),
+                orderReturn.getReasonCode(),
+                orderReturn.getReason(),
+                orderReturn.getReturnedAt(),
+                orderReturn.getRejectedAt(),
+                orderReturn.getRejectReason(),
                 order.getItems().stream().map(Item::from).toList()
         );
     }

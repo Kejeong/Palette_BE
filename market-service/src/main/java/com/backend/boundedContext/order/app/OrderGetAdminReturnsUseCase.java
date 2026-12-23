@@ -31,8 +31,8 @@ import static com.backend.boundedContext.order.out.OrderSpecifications.returnFil
 @RequiredArgsConstructor
 public class OrderGetAdminReturnsUseCase {
 
-    private static final Sort OLDEST_REQUEST_FIRST = Sort.by(Sort.Order.asc("returnRequestedAt"), Sort.Order.asc("id"));
-    private static final Sort LATEST_REQUEST_FIRST = Sort.by(Sort.Order.desc("returnRequestedAt"), Sort.Order.desc("id"));
+    private static final Sort OLDEST_REQUEST_FIRST = Sort.by(Sort.Order.asc("orderReturn.requestedAt"), Sort.Order.asc("id"));
+    private static final Sort LATEST_REQUEST_FIRST = Sort.by(Sort.Order.desc("orderReturn.requestedAt"), Sort.Order.desc("id"));
 
     private final OrderRepository orderRepository;
     private final MemberApi memberApi;

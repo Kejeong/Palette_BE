@@ -36,6 +36,6 @@ public class OrderRequestReturnUseCase {
 
         // 상세 사유(자유 입력)·배송지는 남기지 않는다
         log.info("반품 요청: orderId={}, reasonCode={}", order.getId(), reasonCode);
-        return new ReturnRequestResponse(order.getId(), order.getStatus(), order.getReturnRequestedAt());
+        return new ReturnRequestResponse(order.getId(), order.getStatus(), order.getOrderReturn().getRequestedAt());
     }
 }

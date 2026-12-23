@@ -60,7 +60,7 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             from Order o
             where o.buyerId = :buyerId
               and (o.status in :statuses
-                   or (o.status = com.backend.shared.order.dto.OrderStatus.RETURNED and o.refundedAt is null))
+                   or (o.status = com.backend.shared.order.dto.OrderStatus.RETURNED and o.orderReturn.refundedAt is null))
             """)
     boolean existsActiveOrRefundPendingByBuyerId(@Param("buyerId") Long buyerId,
                                                  @Param("statuses") Collection<OrderStatus> statuses);
@@ -70,8 +70,8 @@ public interface OrderRepository extends JpaRepository<Order, Long>, JpaSpecific
             select o.id
             from Order o
             where o.status = com.backend.shared.order.dto.OrderStatus.RETURNED
-              and o.refundedAt is null
-              and o.returnedAt <= :returnedBefore
+              and o.orderReturn.refundedAt is null
+              and o.orderReturn.returnedAt <= :returnedBefore
               and o.id > :afterId
             order by o.id
             """)

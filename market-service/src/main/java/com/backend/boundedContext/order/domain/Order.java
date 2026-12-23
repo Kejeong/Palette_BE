@@ -89,27 +89,9 @@ public class Order extends BaseIdAndTime {
     @Column(length = 20)
     private ConfirmType confirmType;
 
-    private LocalDateTime returnRequestedAt;
-
-    @Enumerated(EnumType.STRING)
-    @Column(length = 30)
-    private ReturnReasonCode returnReasonCode;
-
-    @Column(length = 300)
-    private String returnReason;
-
-    private LocalDateTime returnRejectedAt;
-
-    @Column(length = 300)
-    private String returnRejectReason;
-
-    private LocalDateTime returnedAt;
-
-    // 반품 환불 완료 시각 (결제 서비스가 환불한 시각). RETURNED인데 null이면 아직 환불 전
-    private LocalDateTime refundedAt;
-
-    // 환불 지연 알림(ERROR 로그)을 보낸 시각. 같은 주문으로 알림을 한 번만 보내려고 남긴다
-    private LocalDateTime refundAlertedAt;
+    // 반품을 요청하지 않은 주문은 모든 컬럼이 null이라, DB에서 읽으면 이 필드도 null이다
+    @Embedded
+    private OrderReturn orderReturn;
 
     // 배송지 스냅샷
     @Embedded
@@ -338,40 +320,43 @@ public class Order extends BaseIdAndTime {
         changeStatus(OrderStatus.CONFIRMED, null);   // 주문이력도 함께 쌓임
     }
 
+    /** 반품을 요청하지 않은 주문이면 null 대신 모든 값이 null인 객체를 돌려준다. */
+    public OrderReturn getOrderReturn() {
+        return orderReturn == null ? OrderReturn.NONE : orderReturn;
+    }
+
     /**
-     * 반품 요청: 주문당 1회 → PAID → 배송 완료 → 사유 순으로 확인한다.
-     * 기한은 "구매 확정 전까지": 배송 완료 7일이 지나도 아직 자동 확정 전(PAID)이면 받는다.
+     * 반품을 요청한다.
+     * 기한은 구매 확정 전까지다. 자동 확정일이 지났어도 아직 확정되지 않았으면 받는다.
      */
     public void requestReturn(ReturnReasonCode reasonCode, String reason, LocalDateTime now) {
-        if (returnRequestedAt != null) {
-            throw new DomainException(OrderErrorCode.RETURN_ALREADY_REQUESTED);   // 거절된 뒤 다시 요청도 막는다
+        if (getOrderReturn().isRequested()) {
+            throw new DomainException(OrderErrorCode.RETURN_ALREADY_REQUESTED);
         }
         if (status != OrderStatus.PAID) {
-            throw new DomainException(OrderErrorCode.ORDER_STATE_INVALID);        // 결제 전·결제 중·확정·취소
+            throw new DomainException(OrderErrorCode.ORDER_STATE_INVALID);
         }
         if (deliveredAt == null) {
             throw new DomainException(OrderErrorCode.ORDER_NOT_DELIVERED);
         }
-        if (reasonCode == ReturnReasonCode.OTHER && (reason == null || reason.isBlank())) {
-            throw new DomainException(OrderErrorCode.RETURN_REASON_REQUIRED);
-        }
 
-        this.returnRequestedAt = now;
-        this.returnReasonCode = reasonCode;
-        this.returnReason = (reason == null || reason.isBlank()) ? null : reason;
+        this.orderReturn = OrderReturn.request(reasonCode, reason, now);
         changeStatus(OrderStatus.RETURN_REQUESTED, reasonCode.name());   // 이력 사유에는 코드만 남긴다
     }
 
     /**
-     * 반품 승인: RETURN_REQUESTED → RETURNED. 재고 복원 자체는 UseCase가 ProductApi로 한다.
-     * 주문 항목마다 재고 복원 여부를 정확히 한 번씩 정해야 한다(누락·중복·다른 주문의 항목이면 400-RETURN_ITEMS_MISMATCH).
-     * 쿠폰은 돌려주지 않는다(정책).
+     * 반품을 승인한다. 모든 주문 항목의 재고 복원 여부를 한 번씩 정해야 한다.
+     * 실제 재고 복원은 UseCase가 한다. 쿠폰은 정책상 돌려주지 않는다.
      */
     public void approveReturn(List<ReturnItemDecision> decisions, LocalDateTime now) {
-        if (status != OrderStatus.RETURN_REQUESTED) {
-            throw new DomainException(OrderErrorCode.ORDER_STATE_INVALID);   // 이미 승인·거절된 주문 포함
-        }
+        requireReturnRequested();
+        decideRestoreStock(decisions);
 
+        this.orderReturn = orderReturn.approve(now);
+        changeStatus(OrderStatus.RETURNED, null);
+    }
+
+    private void decideRestoreStock(List<ReturnItemDecision> decisions) {
         Map<Long, Boolean> restoreByItemId = new HashMap<>();
         for (ReturnItemDecision decision : decisions) {
             if (restoreByItemId.put(decision.orderItemId(), decision.restoreStock()) != null) {
@@ -385,54 +370,43 @@ public class Order extends BaseIdAndTime {
         }
 
         items.forEach(item -> item.decideRestoreStock(restoreByItemId.get(item.getId())));
-        this.returnedAt = now;
-        changeStatus(OrderStatus.RETURNED, null);
     }
 
-    /**
-     * 반품 환불 완료를 기록한다(환불 확인 스케줄러). RETURNED이고 아직 기록 전일 때만 기록하고 true, 아니면 그대로 두고 false.
-     * 환불은 결제 서비스가 반품 승인 이벤트를 받아 하므로, 주문은 결과만 받아 적는다.
-     */
-    public boolean markRefunded(LocalDateTime refundedAt) {
-        if (status != OrderStatus.RETURNED || this.refundedAt != null) {
-            return false;
-        }
-        this.refundedAt = refundedAt;
-        return true;
-    }
-
-    /**
-     * 환불 지연 알림을 보냈다고 기록한다(환불 확인 스케줄러). 환불 전이고 아직 알리지 않았을 때만 기록하고 true.
-     * true일 때만 알림을 보내서, 환불이 계속 오지 않아도 알림은 한 번만 간다.
-     */
-    public boolean markRefundAlerted(LocalDateTime alertedAt) {
-        if (!isRefundPending() || refundAlertedAt != null) {
-            return false;
-        }
-        this.refundAlertedAt = alertedAt;
-        return true;
-    }
-
-    /** 반품 승인됐는데 아직 환불 전인지 (회원 탈퇴를 막는다) */
-    public boolean isRefundPending() {
-        return status == OrderStatus.RETURNED && refundedAt == null;
-    }
-
-    /**
-     * 반품 거절: RETURN_REQUESTED → PAID. 거절 사유는 필수(구매자에게 보여 줄 근거).
-     * 즉시 구매 확정 여부는 UseCase가 isAutoConfirmable로 판단한다. 거절해도 자동 확정 기준일은 늘어나지 않는다.
-     */
+    /** 반품을 거절한다. 결제 완료 상태로 돌아가며 자동 확정 기준일은 늘어나지 않는다. */
     public void rejectReturn(String reason, LocalDateTime now) {
+        requireReturnRequested();
+
+        this.orderReturn = orderReturn.reject(reason, now);
+        changeStatus(OrderStatus.PAID, reason);
+    }
+
+    // 이미 승인·거절된 주문도 여기서 막힌다
+    private void requireReturnRequested() {
         if (status != OrderStatus.RETURN_REQUESTED) {
             throw new DomainException(OrderErrorCode.ORDER_STATE_INVALID);
         }
-        if (reason == null || reason.isBlank()) {
-            throw new IllegalArgumentException("반품 거절 사유가 없습니다. orderId=" + getId());   // 요청 검증(@NotBlank)이 먼저 막는다
-        }
+    }
 
-        this.returnRejectedAt = now;
-        this.returnRejectReason = reason;
-        changeStatus(OrderStatus.PAID, reason);
+    public boolean isRefundPending() {
+        return getOrderReturn().isRefundPending();
+    }
+
+    /** 환불 완료를 기록한다. 환불 대기 중이 아니면 기록하지 않고 false를 돌려준다. */
+    public boolean markRefunded(LocalDateTime refundedAt) {
+        if (!isRefundPending()) {
+            return false;
+        }
+        this.orderReturn = orderReturn.refund(refundedAt);
+        return true;
+    }
+
+    /** 환불 지연 알림을 보냈다고 기록한다. 환불 대기 중이 아니거나 이미 알렸으면 false를 돌려준다. */
+    public boolean markRefundAlerted(LocalDateTime alertedAt) {
+        if (!isRefundPending() || orderReturn.getRefundAlertedAt() != null) {
+            return false;
+        }
+        this.orderReturn = orderReturn.alertRefundDelay(alertedAt);
+        return true;
     }
 
     // 자동 구매 확정 대상 여부 - 결제 완료 상태이고 배송 완료 후 autoConfirmDays일이 지난 대상

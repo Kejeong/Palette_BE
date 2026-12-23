@@ -3,6 +3,7 @@ package com.backend.boundedContext.order.app;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderErrorCode;
 import com.backend.boundedContext.order.domain.OrderItem;
+import com.backend.boundedContext.order.domain.OrderReturn;
 import com.backend.boundedContext.order.in.dto.OrderDeliveryResponse;
 import com.backend.boundedContext.order.in.dto.OrderDetailResponse;
 import com.backend.boundedContext.order.in.dto.OrderItemResponse;
@@ -120,6 +121,7 @@ public class OrderGetOrderDetailUseCase {
 
     // 주문 DB 값만 담은 응답. 결제 내역·배송 정보는 비워 두고 트랜잭션 밖에서 withRemote로 채운다
     private OrderDetailResponse toDetail(Order order, LocalDateTime now, Map<Long, String> thumbnails) {
+        OrderReturn orderReturn = order.getOrderReturn();
         return new OrderDetailResponse(
                 order.getId(),
                 order.getOrderNumber(),
@@ -142,12 +144,12 @@ public class OrderGetOrderDetailUseCase {
                 order.getPayAmount(),
                 order.getShippingFee(),
                 false,
-                order.getReturnRequestedAt(),
-                order.getReturnReasonCode(),
-                order.getReturnReason(),
-                order.getReturnRejectedAt(),
-                order.getReturnRejectReason(),
-                order.getReturnedAt(),
+                orderReturn.getRequestedAt(),
+                orderReturn.getReasonCode(),
+                orderReturn.getReason(),
+                orderReturn.getRejectedAt(),
+                orderReturn.getRejectReason(),
+                orderReturn.getReturnedAt(),
                 RefundStatus.NONE
         );
     }

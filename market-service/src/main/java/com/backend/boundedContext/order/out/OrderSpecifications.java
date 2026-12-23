@@ -38,11 +38,11 @@ public final class OrderSpecifications {
 
     // 관리자 반품 목록: 반품을 요청한 주문 중 필터에 맞는 것 (인덱스 idx_market_order_return_requested의 조건과 같음)
     public static Specification<Order> returnFilter(ReturnFilter filter) {
-        Specification<Order> requested = (root, query, cb) -> cb.isNotNull(root.get("returnRequestedAt"));
+        Specification<Order> requested = (root, query, cb) -> cb.isNotNull(root.get("orderReturn").get("requestedAt"));
         return switch (filter) {
             case REQUESTED -> requested.and((root, query, cb) -> cb.equal(root.get("status"), OrderStatus.RETURN_REQUESTED));
             case RETURNED -> requested.and((root, query, cb) -> cb.equal(root.get("status"), OrderStatus.RETURNED));
-            case REJECTED -> requested.and((root, query, cb) -> cb.isNotNull(root.get("returnRejectedAt")));
+            case REJECTED -> requested.and((root, query, cb) -> cb.isNotNull(root.get("orderReturn").get("rejectedAt")));
             case ALL -> requested;
         };
     }

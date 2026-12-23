@@ -104,7 +104,7 @@ class OrderReturnIntegrationTest {
         assertThat(outboxCount(orderId)).isZero();   // 요청은 이벤트를 발행하지 않는다
 
         Order reloaded = orderRepository.findById(orderId).orElseThrow();
-        assertThat(reloaded.getReturnReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);   // 문자열 컬럼 → enum 읽기
+        assertThat(reloaded.getOrderReturn().getReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);   // 문자열 컬럼 → enum 읽기
     }
 
     @Test
@@ -218,7 +218,7 @@ class OrderReturnIntegrationTest {
                     confirmedFirst++;
                     assertThat(requestResult).isEqualTo(OrderErrorCode.ORDER_STATE_INVALID.resultCode());
                     assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
-                    assertThat(order.getReturnRequestedAt()).isNull();
+                    assertThat(order.getOrderReturn().getRequestedAt()).isNull();
                     assertThat(outboxCount(orderId)).isEqualTo(1);   // OrderConfirmedEvent 1건
                 } else {
                     returnedFirst++;

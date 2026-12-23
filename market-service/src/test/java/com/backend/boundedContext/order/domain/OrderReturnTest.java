@@ -40,9 +40,9 @@ class OrderReturnTest {
         order.requestReturn(ReturnReasonCode.DEFECTIVE, "포장이 찢어져 왔어요", requestedAt);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-        assertThat(order.getReturnRequestedAt()).isEqualTo(requestedAt);
-        assertThat(order.getReturnReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);
-        assertThat(order.getReturnReason()).isEqualTo("포장이 찢어져 왔어요");
+        assertThat(order.getOrderReturn().getRequestedAt()).isEqualTo(requestedAt);
+        assertThat(order.getOrderReturn().getReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);
+        assertThat(order.getOrderReturn().getReason()).isEqualTo("포장이 찢어져 왔어요");
         assertThat(order.getStatusHistories()).hasSize(historiesBefore + 1);
         OrderStatusHistory last = order.getStatusHistories().get(order.getStatusHistories().size() - 1);
         assertThat(last.getFromStatus()).isEqualTo(OrderStatus.PAID);
@@ -68,8 +68,8 @@ class OrderReturnTest {
 
         order.requestReturn(ReturnReasonCode.OTHER, "선물용인데 받는 분이 이미 갖고 있어요", DELIVERED_AT.plusDays(1));
 
-        assertThat(order.getReturnReasonCode()).isEqualTo(ReturnReasonCode.OTHER);
-        assertThat(order.getReturnReason()).isEqualTo("선물용인데 받는 분이 이미 갖고 있어요");
+        assertThat(order.getOrderReturn().getReasonCode()).isEqualTo(ReturnReasonCode.OTHER);
+        assertThat(order.getOrderReturn().getReason()).isEqualTo("선물용인데 받는 분이 이미 갖고 있어요");
     }
 
     @ParameterizedTest
@@ -82,7 +82,7 @@ class OrderReturnTest {
         order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, reason, DELIVERED_AT.plusDays(1));
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-        assertThat(order.getReturnReason()).isNull();
+        assertThat(order.getOrderReturn().getReason()).isNull();
     }
 
     // ---------- 실패 ----------
@@ -118,7 +118,7 @@ class OrderReturnTest {
         assertFails(() -> order.requestReturn(ReturnReasonCode.DEFECTIVE, null, PAID_AT.plusDays(1)),
                 "409-ORDER_NOT_DELIVERED");
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
-        assertThat(order.getReturnRequestedAt()).isNull();
+        assertThat(order.getOrderReturn().getRequestedAt()).isNull();
         assertThat(order.getStatusHistories()).hasSize(historiesBefore);
     }
 
@@ -165,7 +165,7 @@ class OrderReturnTest {
         order.confirm(ConfirmType.AUTO, DELIVERED_AT.plusDays(7));
 
         assertFails(() -> order.requestReturn(ReturnReasonCode.DEFECTIVE, null, DELIVERED_AT.plusDays(7)), "409-ORDER_STATE_INVALID");
-        assertThat(order.getReturnRequestedAt()).isNull();
+        assertThat(order.getOrderReturn().getRequestedAt()).isNull();
     }
 
     @ParameterizedTest
@@ -177,7 +177,7 @@ class OrderReturnTest {
 
         assertFails(() -> order.requestReturn(ReturnReasonCode.OTHER, reason, DELIVERED_AT.plusDays(1)), "400-RETURN_REASON_REQUIRED");
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
-        assertThat(order.getReturnRequestedAt()).isNull();
+        assertThat(order.getOrderReturn().getRequestedAt()).isNull();
     }
 
     // ---------- 검사 순서 ----------

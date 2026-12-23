@@ -82,7 +82,7 @@ class OrderReturnLockQaIntegrationTest {
         assertThat(result).isEqualTo(OrderErrorCode.ORDER_STATE_INVALID.resultCode());
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
-        assertThat(order.getReturnRequestedAt()).isNull();
+        assertThat(order.getOrderReturn().getRequestedAt()).isNull();
         assertThat(outboxCount(orderId)).isEqualTo(1);   // OrderConfirmedEvent만
     }
 

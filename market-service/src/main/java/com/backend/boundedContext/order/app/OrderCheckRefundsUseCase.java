@@ -91,8 +91,8 @@ public class OrderCheckRefundsUseCase {
     // 반품 승인 후 오래 환불되지 않은 주문은 사람이 봐야 한다 (돈이 홀딩에 남아 있다)
     // 알림은 주문마다 한 번만: 잠근 뒤 알림 시각을 기록할 수 있을 때만 ERROR를 남긴다(5분마다 같은 알림이 반복되지 않게)
     private void alertIfStale(Order order, LocalDateTime now) {
-        LocalDateTime returnedAt = order.getReturnedAt();
-        if (order.getRefundAlertedAt() != null || returnedAt == null
+        LocalDateTime returnedAt = order.getOrderReturn().getReturnedAt();
+        if (order.getOrderReturn().getRefundAlertedAt() != null || returnedAt == null
                 || now.isBefore(returnedAt.plusMinutes(refundAlertMinutes))) {
             return;
         }
