@@ -1,6 +1,5 @@
 package com.backend.boundedContext.order.app;
 
-import com.backend.boundedContext.order.app.OrderPaymentSupport.PaymentAttempt;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderErrorCode;
 import com.backend.boundedContext.order.domain.OrderItem;
@@ -59,14 +58,9 @@ public class OrderPayOrderUseCase {
         LocalDateTime now = LocalDateTime.now();
 
         PayCommand command = transaction.execute(status -> startPaying(buyerId, orderId, now));
-        PaymentAttempt attempt = orderPaymentSupport.requestAndApply(command, now);
+        PaymentOutcome outcome = orderPaymentSupport.requestAndApply(command, now);
 
-        if (attempt.isUnknown()) {
-            // 결과를 모름: 주문은 PAYING. 프론트는 "결제 확인 중"으로 보여 주고 주문 상태를 다시 조회한다
-            return new OrderPayResponse(command.orderId(), command.orderNumber(), OrderStatus.PAYING,
-                    command.amount(), null, null);
-        }
-        return toResponse(attempt.order(), attempt.result(), command, now);
+        return toResponse(outcome, command, now);
     }
 
     // 1·2단계: 확인하고 PAYING으로. 확인에 실패하면 PAYING 변경도 함께 롤백된다
@@ -83,22 +77,31 @@ public class OrderPayOrderUseCase {
         return orderPaymentSupport.toPayCommand(order);
     }
 
-    // 결과가 PAID가 아니면 예외로 알린다. 주문 상태(PAYMENT_FAILED)는 이미 커밋됐다
-    private OrderPayResponse toResponse(Order order, PayResultDto result, PayCommand command, LocalDateTime now) {
-        switch (result.status()) {
-            case PAID -> {
-                if (!order.isPaidWith(command.idempotencyKey())) {
-                    // 주문에 반영하지 못해 결제를 취소(보상)했다 (OrderPaymentSupport)
-                    throw new DomainException(OrderErrorCode.ORDER_STATE_INVALID);
-                }
-                return new OrderPayResponse(order.getId(), order.getOrderNumber(), order.getStatus(),
-                        order.getPayAmount(), order.getPaidAt(), result.paymentId());
-            }
-            case FAILED_INSUFFICIENT_BALANCE -> throw new DomainException(OrderErrorCode.INSUFFICIENT_BALANCE,
+    // 결제 완료와 결제 확인 중만 응답하고 나머지는 예외로 알린다. 주문 상태(PAYMENT_FAILED)는 이미 커밋됐다
+    private OrderPayResponse toResponse(PaymentOutcome outcome, PayCommand command, LocalDateTime now) {
+        return switch (outcome) {
+            case PaymentOutcome.Paid paid -> toPaidResponse(paid.order(), paid.paymentId());
+            // 결과를 모름: 주문은 PAYING. 프론트는 "결제 확인 중"으로 보여 주고 주문 상태를 다시 조회한다
+            case PaymentOutcome.Unknown ignored -> new OrderPayResponse(command.orderId(), command.orderNumber(),
+                    OrderStatus.PAYING, command.amount(), null, null);
+            case PaymentOutcome.Failed failed -> throw toFailure(failed.order(), failed.result(), now);
+            case PaymentOutcome.NotReflected ignored -> throw new DomainException(OrderErrorCode.ORDER_STATE_INVALID);
+            case PaymentOutcome.Rejected rejected -> throw rejected.cause();
+        };
+    }
+
+    private OrderPayResponse toPaidResponse(Order order, Long paymentId) {
+        return new OrderPayResponse(order.getId(), order.getOrderNumber(), order.getStatus(),
+                order.getPayAmount(), order.getPaidAt(), paymentId);
+    }
+
+    private RuntimeException toFailure(Order order, PayResultDto result, LocalDateTime now) {
+        return switch (result.status()) {
+            case FAILED_INSUFFICIENT_BALANCE -> new DomainException(OrderErrorCode.INSUFFICIENT_BALANCE,
                     new InsufficientBalanceResponse(result.shortage(), result.chargeAmount(), order.remainingPaymentSeconds(now)));
-            case FAILED_ORDER_EXPIRED -> throw new DomainException(OrderErrorCode.ORDER_EXPIRED);
-            default -> throw new IllegalStateException("처리할 수 없는 결제 결과입니다: " + result.status());
-        }
+            case FAILED_ORDER_EXPIRED -> new DomainException(OrderErrorCode.ORDER_EXPIRED);
+            case PAID -> new IllegalStateException("결제 실패가 아닌 결과입니다: " + result.status());
+        };
     }
 
     // 판매가능여부 확인

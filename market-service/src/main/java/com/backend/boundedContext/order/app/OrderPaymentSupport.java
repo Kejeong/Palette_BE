@@ -25,10 +25,11 @@ import java.util.Set;
  * 결제 요청과 결과 반영 (결제 API·재확인 스케줄러가 함께 쓴다)
  * 결제(HTTP)는 트랜잭션 밖에서 부르고, 주문을 다시 잠가 아직 PAYING이고 같은 멱등키일 때만 결과를 반영한다(한 번만 반영).
  * - PAID: 쿠폰 사용 처리·주문 PAID·장바구니 삭제·OrderPaidEvent를 한 트랜잭션으로
- * - FAILED_*, 4xx 거절: PAYMENT_FAILED (4xx는 같은 오류를 다시 던진다)
+ * - FAILED_*, 4xx 거절: PAYMENT_FAILED
  * - 503-INTERNAL_API_AUTH_FAILED: 첫 요청이면 거절과 같고, 재확인이면 결과 불명(앞선 요청이 결제됐을 수 있다)
  * - 결과 불명(접속 실패·시간 초과·5xx·반영 실패): PAYING 유지, 재확인 스케줄러가 같은 키로 정리
  * - PAID인데 주문에 반영할 수 없음: 결제를 취소(cancelPayment)하고 ERROR 로그
+ * 결과는 예외가 아니라 {@link PaymentOutcome}으로 돌려준다
  */
 @Slf4j
 @Component
@@ -67,10 +68,10 @@ public class OrderPaymentSupport {
     }
 
     /**
-     * 결제 API의 첫 결제 요청. 결제를 요청하고(트랜잭션 밖) 결과를 반영한다. 결과를 모르면 {@link PaymentAttempt#unknown()}.
-     * payment가 요청을 거절(4xx)하거나 내부 키 인증에 실패(503)하면 주문을 PAYMENT_FAILED로 반영하고 그 DomainException을 다시 던진다.
+     * 결제 API의 첫 결제 요청. 결제를 요청하고(트랜잭션 밖) 결과를 반영한다.
+     * payment가 요청을 거절(4xx)하거나 내부 키 인증에 실패(503)하면 주문을 PAYMENT_FAILED로 반영하고 {@link PaymentOutcome.Rejected}를 돌려준다.
      */
-    public PaymentAttempt requestAndApply(PayCommand command, LocalDateTime now) {
+    public PaymentOutcome requestAndApply(PayCommand command, LocalDateTime now) {
         return requestAndApply(command, now, false);
     }
 
@@ -79,11 +80,11 @@ public class OrderPaymentSupport {
      * 내부 키 인증 실패(503-INTERNAL_API_AUTH_FAILED)는 결과 불명으로 보고 PAYING으로 둔다.
      * 앞선 요청이 결제됐을 수 있어 여기서 PAYMENT_FAILED로 확정하면 돈이 홀딩에 묶인 채 주문만 실패·만료 취소된다.
      */
-    public PaymentAttempt recheckAndApply(PayCommand command, LocalDateTime now) {
+    public PaymentOutcome recheckAndApply(PayCommand command, LocalDateTime now) {
         return requestAndApply(command, now, true);
     }
 
-    private PaymentAttempt requestAndApply(PayCommand command, LocalDateTime now, boolean recheck) {
+    private PaymentOutcome requestAndApply(PayCommand command, LocalDateTime now, boolean recheck) {
         PayResultDto result;
         try {
             result = paymentApi.pay(command);
@@ -92,19 +93,19 @@ public class OrderPaymentSupport {
                 // 키 설정 오류는 PaymentApiClient가 이미 ERROR로 남겼다. 주문마다 다시 ERROR를 남기지 않는다
                 log.warn("결제 재확인 요청이 내부 키 인증에서 막혀 주문을 결제 중으로 둡니다: orderId={}, key={}",
                         command.orderId(), command.idempotencyKey());
-                return PaymentAttempt.unknown();
+                return new PaymentOutcome.Unknown();
             }
             if (!isRejected(e)) {
                 log.warn("결제 결과를 알 수 없어 주문을 결제 중으로 둡니다: orderId={}, key={}, reason={}",
                         command.orderId(), command.idempotencyKey(), e.getResultCode());
-                return PaymentAttempt.unknown();
+                return new PaymentOutcome.Unknown();
             }
             applyRejection(command, e);
-            throw e;
+            return new PaymentOutcome.Rejected(e);
         } catch (RuntimeException e) {
             log.warn("결제 결과를 알 수 없어 주문을 결제 중으로 둡니다: orderId={}, key={}",
                     command.orderId(), command.idempotencyKey(), e);
-            return PaymentAttempt.unknown();
+            return new PaymentOutcome.Unknown();
         }
 
         Order order;
@@ -113,10 +114,17 @@ public class OrderPaymentSupport {
         } catch (RuntimeException e) {
             log.error("결제 결과 반영에 실패해 주문을 결제 중으로 둡니다. 재확인 스케줄러가 다시 반영합니다: orderId={}, key={}, result={}",
                     command.orderId(), command.idempotencyKey(), result.status(), e);
-            return PaymentAttempt.unknown();
+            return new PaymentOutcome.Unknown();
         }
-        compensateIfNotReflected(command, result, order);
-        return new PaymentAttempt(result, order);
+
+        if (!result.isPaid()) {
+            return new PaymentOutcome.Failed(order, result);
+        }
+        if (!order.isPaidWith(command.idempotencyKey())) {
+            compensate(command, order);
+            return new PaymentOutcome.NotReflected();
+        }
+        return new PaymentOutcome.Paid(order, result.paymentId());
     }
 
     // 4단계: 주문을 잠그고, 아직 이 키로 결제 중일 때만 결과를 반영한다
@@ -157,10 +165,7 @@ public class OrderPaymentSupport {
     }
 
     // 결제는 됐는데 이 주문이 이 키로 PAID가 아니면(결제 중도 아님) 돈만 빠진 상태라 결제를 취소한다. 취소는 멱등이다
-    private void compensateIfNotReflected(PayCommand command, PayResultDto result, Order order) {
-        if (!result.isPaid() || order.isPaidWith(command.idempotencyKey())) {
-            return;
-        }
+    private void compensate(PayCommand command, Order order) {
         log.error("결제는 됐지만 주문에 반영할 수 없어 결제를 취소합니다: orderId={}, key={}, orderStatus={}",
                 command.orderId(), command.idempotencyKey(), order.getStatus());
         try {
@@ -213,19 +218,5 @@ public class OrderPaymentSupport {
                 .toList();
 
         orderSupport.findCart(order.getBuyerId()).ifPresent(cart -> cart.removeItems(cartItemIds));
-    }
-
-    /**
-     * 결제 요청 결과. result가 null이면 결과 불명(주문은 PAYING).
-     * order는 반영 트랜잭션이 끝난 뒤의 주문이다 (다른 쪽이 먼저 반영했으면 그 상태)
-     */
-    public record PaymentAttempt(PayResultDto result, Order order) {
-        static PaymentAttempt unknown() {
-            return new PaymentAttempt(null, null);
-        }
-
-        public boolean isUnknown() {
-            return result == null;
-        }
     }
 }

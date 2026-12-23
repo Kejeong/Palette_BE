@@ -1,9 +1,7 @@
 package com.backend.boundedContext.order.app;
 
-import com.backend.boundedContext.order.app.OrderPaymentSupport.PaymentAttempt;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.out.OrderRepository;
-import com.backend.global.exception.DomainException;
 import com.backend.shared.order.dto.OrderStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -56,19 +54,27 @@ public class OrderRecheckPayingOrdersUseCase {
         }
         Order order = found.get();
 
-        PaymentAttempt attempt;
-        try {
-            attempt = orderPaymentSupport.recheckAndApply(orderPaymentSupport.toPayCommand(order), now);
-        } catch (DomainException rejected) {
-            // payment가 요청을 거절했다(결제 없음). 주문은 PAYMENT_FAILED로 반영됐다
-            log.warn("결제 재확인 요청이 거절돼 결제 실패로 반영했습니다: orderId={}, reason={}", orderId, rejected.getResultCode());
-            return true;
-        }
+        PaymentOutcome outcome = orderPaymentSupport.recheckAndApply(orderPaymentSupport.toPayCommand(order), now);
 
-        if (attempt.isUnknown()) {
-            alertIfStale(order, now);
-            return false;
-        }
+        return switch (outcome) {
+            case PaymentOutcome.Unknown ignored -> keepPaying(order, now);
+            case PaymentOutcome.Rejected rejected -> finishRejected(orderId, rejected);
+            case PaymentOutcome.Paid ignored -> true;
+            case PaymentOutcome.Failed ignored -> true;
+            case PaymentOutcome.NotReflected ignored -> true;
+        };
+    }
+
+    // 아직 결과를 모른다. 주문은 PAYING으로 남고 다음 재확인에서 다시 시도한다
+    private boolean keepPaying(Order order, LocalDateTime now) {
+        alertIfStale(order, now);
+        return false;
+    }
+
+    // payment가 요청을 거절했다(결제 없음). 주문은 PAYMENT_FAILED로 반영됐다
+    private boolean finishRejected(Long orderId, PaymentOutcome.Rejected rejected) {
+        log.warn("결제 재확인 요청이 거절돼 결제 실패로 반영했습니다: orderId={}, reason={}",
+                orderId, rejected.cause().getResultCode());
         return true;
     }
 
