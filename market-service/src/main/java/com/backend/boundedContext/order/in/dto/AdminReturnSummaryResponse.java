@@ -12,9 +12,9 @@ import java.util.List;
 /**
  * 관리자 반품 목록의 주문 한 건. 배송지·연락처는 넣지 않는다.
  *
- * @param buyerName   구매자 이름. 회원 서비스 조회에 실패했거나 회원이 없으면(탈퇴 등) null
- * @param payAmount   결제 금액(배송비 포함). 승인하면 이 금액 전액을 환불한다
- * @param deliveredAt 배송 완료 시각
+ * @param buyerName          구매자 이름. 회원 서비스 조회에 실패했거나 회원이 없으면(탈퇴 등) null
+ * @param payAmount          결제 금액(배송비 포함). 실제 환불액은 반품 사유에 따라 이보다 적을 수 있다
+ * @param deliveredAt        배송 완료 시각
  * @param returnRejectReason 관리자가 반품을 거절한 사유 (거절되지 않았으면 null)
  */
 public record AdminReturnSummaryResponse(

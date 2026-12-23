@@ -3,9 +3,7 @@ package com.backend.boundedContext.order.domain;
 import com.backend.shared.product.dto.OptionSnapshotDto;
 import com.backend.shared.product.dto.ProductUnsaleableReason;
 
-/**
- * 장바구니 항목 주문 불가사유
- */
+/** 장바구니 항목을 주문할 수 없는 사유 */
 public enum UnorderableReason {
     PRODUCT_DELETED,     // 상품이 삭제됐거나 존재하지 않음
     OPTION_DELETED,      // 옵션이 삭제됨
@@ -16,11 +14,9 @@ public enum UnorderableReason {
     IN_PENDING_ORDER;    // 결제 대기 중인 주문에 포함
 
     /**
-     * 주문할 수 없는 사유를 판단한다.
+     * 주문할 수 없는 사유를 찾는다. 주문할 수 있으면 null이다.
      *
-     * @param option         옵션 현재 정보 (존재하지 않으면 null)
-     * @param quantity       장바구니에 담은 수량
-     * @param inPendingOrder 결제 대기 주문에 포함됐는지
+     * @param option 옵션의 현재 정보. 옵션이 없으면 null
      */
     public static UnorderableReason resolve(OptionSnapshotDto option, int quantity, boolean inPendingOrder) {
         if (option == null) return PRODUCT_DELETED;
@@ -32,7 +28,6 @@ public enum UnorderableReason {
         return null;
     }
 
-    // 상품 모듈의 판매 불가 사유를 주문 쪽 사유로 옮긴다
     private static UnorderableReason fromUnsaleable(ProductUnsaleableReason reason) {
         if (reason == null) {
             throw new IllegalStateException("판매 불가 옵션에 사유가 없습니다.");

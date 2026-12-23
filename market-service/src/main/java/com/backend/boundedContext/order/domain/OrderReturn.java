@@ -28,7 +28,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
 public class OrderReturn {
 
-    /** 반품을 요청하지 않은 상태. 모든 값이 null이다. */
+    // 반품을 요청하지 않은 상태. 모든 값이 null이다
     static final OrderReturn NONE = new OrderReturn();
 
     @Column(name = "return_requested_at")

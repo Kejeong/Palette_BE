@@ -46,7 +46,7 @@ public class ApiV1OrderController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody OrderCreateRequest request
     ) {
-        // 동시에 처리할 주문 생성 수를 제한한다(커넥션을 잡기 전에 거쳐야 해서 트랜잭션 밖인 여기서 건다)
+        // DB 커넥션을 잡기 전에 제한해야 하므로 트랜잭션 밖인 컨트롤러에서 부른다
         OrderCreateResponse response = orderCreateGate.run(() -> orderFacade.createOrder(
                 authMember.memberId(), idempotencyKey, request.cartItemIds(), request.expectedTotalPrice(),
                 request.shippingAddress(), request.toCouponSelection()));

@@ -11,9 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * 장바구니 항목 수량·선택 여부 변경
- */
+/** 장바구니 항목의 수량과 선택 여부 변경 */
 @Component
 @RequiredArgsConstructor
 public class OrderUpdateCartItemUseCase {
@@ -38,7 +36,6 @@ public class OrderUpdateCartItemUseCase {
         }
     }
 
-    // 재고검증
     private void validateStock(Long optionId, int quantity) {
         productApi.getOptions(List.of(optionId)).stream()
                 .findFirst()

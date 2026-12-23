@@ -9,10 +9,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
-/**
- * 배송 완료 반영 (delivery 서비스의 DeliveryCompletedEvent)
- * 주문 행을 잠가서(findByIdForUpdate) 기록하므로 자동 확정·수동 확정과 동시에 와도 차례로 처리된다.
- */
+/** 배송 완료 이벤트를 주문에 반영한다. 구매 확정과 겹칠 수 있어 주문을 잠근다. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -23,13 +20,13 @@ public class OrderMarkDeliveredUseCase {
     public void markDelivered(Long orderId, LocalDateTime deliveredAt) {
         Optional<Order> found = orderRepository.findByIdForUpdate(orderId);
         if (found.isEmpty()) {
-            // 테스트 데이터·삭제된 주문. 다시 처리해도 결과가 같으므로 DLT로 보내지 않고 넘긴다
+            // 다시 처리해도 주문은 없으므로, 예외를 던져 재시도하지 않고 넘어간다
             log.warn("배송 완료 이벤트의 주문이 없습니다: orderId={}", orderId);
             return;
         }
 
         Order order = found.get();
-        order.markDelivered(deliveredAt);   // 이미 기록돼 있으면 처음 값 유지
+        order.markDelivered(deliveredAt);
         log.info("배송 완료 반영: orderId={}, deliveredAt={}", orderId, order.getDeliveredAt());
     }
 }

@@ -10,10 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
-/**
- * 구매 확정 공통 처리
- * 수동확정, 7일후 자동확정, 반품거절시 즉시 구매확정은 모두 이 메서드로 확정한다.
- */
+/** 구매 확정과 이벤트 발행. 수동 확정, 자동 확정, 반품 거절 후 즉시 확정이 함께 쓴다. */
 @Component
 @RequiredArgsConstructor
 public class OrderConfirmSupport {
@@ -21,7 +18,7 @@ public class OrderConfirmSupport {
     private final EventPublisher eventPublisher;
 
     public void confirm(Order order, ConfirmType confirmType, LocalDateTime now) {
-        order.confirm(confirmType, now);   // PAID가 아니면 409-ORDER_NOT_CONFIRMABLE, 이벤트는 발행하지 않음
+        order.confirm(confirmType, now);
 
         eventPublisher.publish(new OrderConfirmedEvent(
                 order.getId(),

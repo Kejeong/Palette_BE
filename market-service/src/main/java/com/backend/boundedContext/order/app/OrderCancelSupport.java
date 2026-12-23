@@ -12,9 +12,8 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 
 /**
- * 결제 전 주문 취소 공통 처리
- * 구매자 취소, 15분 만료, 상품 판매 중지는 모두 이 메서드로 취소한다.
- * 재고를 되돌리고, 주문에 예약된 쿠폰을 해제한다(수량 제한 쿠폰은 남은 수량도 되돌아간다). 예약이 없으면 쿠폰 쪽은 아무것도 하지 않는다.
+ * 결제 전 주문의 취소 처리. 구매자 취소, 결제 만료, 상품 판매 중지가 함께 쓴다.
+ * 예약된 쿠폰을 해제하고 재고를 되돌린다.
  */
 @Component
 @RequiredArgsConstructor
@@ -24,9 +23,9 @@ public class OrderCancelSupport {
     private final OrderCouponPort orderCouponPort;
 
     public void cancel(Order order, OrderCancelType cancelType, String reason, LocalDateTime now) {
-        order.cancel(cancelType, reason, now);   // 결제 대기가 아니면 409-ORDER_NOT_CANCELABLE, 재고 복원 안 함
+        order.cancel(cancelType, reason, now);
 
-        // 주문 생성과 같은 순서(쿠폰 → 재고)로 잠가야 서로 엇갈려 기다리지 않는다
+        // 주문 생성과 같은 순서(쿠폰 → 재고)로 잠가야 데드락이 나지 않는다
         orderCouponPort.releaseReservedCoupons(order.getId(), now);
         productApi.restoreStock(
                 order.getItems().stream()

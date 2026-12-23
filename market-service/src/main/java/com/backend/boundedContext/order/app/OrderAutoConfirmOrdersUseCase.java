@@ -13,9 +13,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * 자동 구매 확정: 배송 완료 후 7일
- */
+/** 배송 완료 후 일정 기간이 지난 주문을 자동으로 구매 확정한다. */
 @Component
 @RequiredArgsConstructor
 public class OrderAutoConfirmOrdersUseCase {
@@ -24,15 +22,14 @@ public class OrderAutoConfirmOrdersUseCase {
     private final OrderPolicy orderPolicy;
     private final OrderConfirmSupport orderConfirmSupport;
 
-    // 배송 완료 후 autoConfirmDays일이 지난 PAID 주문 id (afterId 다음부터 최대 limit건, id 순)
     public List<Long> findTargetIds(LocalDateTime now, Long afterId, int limit) {
         LocalDateTime before = now.minusDays(orderPolicy.getAutoConfirmDays());
         return orderRepository.findAutoConfirmTargetIds(OrderStatus.PAID, before, afterId, PageRequest.of(0, limit));
     }
 
     /**
-     * 주문 한 건 자동 확정
-     * 조회 이후 반품 요청·수동 확정이 먼저 반영됐을 수 있어, 잠근 뒤 대상인지 다시 확인한다
+     * 주문 한 건을 확정한다.
+     * 대상을 조회한 뒤 반품 요청이나 수동 확정이 먼저 반영됐을 수 있어, 잠근 뒤 다시 확인한다.
      */
     public boolean autoConfirm(Long orderId, LocalDateTime now) {
         Optional<Order> found = orderRepository.findByIdForUpdate(orderId);

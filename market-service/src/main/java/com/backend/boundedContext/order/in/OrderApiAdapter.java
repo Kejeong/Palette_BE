@@ -20,14 +20,11 @@ import com.backend.shared.order.out.OrderApi;
 
 import lombok.RequiredArgsConstructor;
 
-/**
- * {@link OrderApi} 구현체
- */
 @Component
 @RequiredArgsConstructor
 public class OrderApiAdapter implements OrderApi {
 
-    @Lazy   // 컨텍스트 간 순환 참조 방지 (Order → ProductApi → OrderApi)
+    @Lazy   // 순환 참조 방지 (Order → ProductApi → OrderApi)
     private final OrderFacade orderFacade;
 
     @Override

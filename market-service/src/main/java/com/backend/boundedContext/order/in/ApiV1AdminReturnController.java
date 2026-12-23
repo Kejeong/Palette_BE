@@ -24,9 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * 관리자 반품 API (/api/v1/admin/** → ADMIN)
- */
+/** 관리자 반품 API */
 @Tag(name = "관리자 반품", description = "반품 요청 목록·승인·거절 (ADMIN). 환불은 결제 서비스가 반품 승인 이벤트를 받아 처리한다")
 @RestController
 @RequestMapping("/api/v1/admin/returns")

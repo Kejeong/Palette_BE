@@ -10,13 +10,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * 구매자의 최근 주문 목록 (다른 컨텍스트 공개용)
- */
+/** 구매자의 최근 주문. 다른 컨텍스트에 제공한다. */
 @Component
 @RequiredArgsConstructor
 public class OrderGetRecentOrdersUseCase {
-    // 주문일 최신순
     private static final Sort LATEST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final OrderRepository orderRepository;
@@ -32,6 +29,6 @@ public class OrderGetRecentOrdersUseCase {
     }
 
     private OrderSummaryDto toSummary(Order order) {
-        return new OrderSummaryDto(order.getId(), order.getStatus(), order.getPayAmount(), order.getCreatedAt());   // 쿠폰 할인 후 결제 금액
+        return new OrderSummaryDto(order.getId(), order.getStatus(), order.getPayAmount(), order.getCreatedAt());
     }
 }

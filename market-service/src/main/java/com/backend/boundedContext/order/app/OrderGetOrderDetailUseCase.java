@@ -30,17 +30,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 주문 상세
- * 1. 읽기 전용 트랜잭션: 내 주문(항목 포함)을 읽고, 항목마다 상품의 현재 대표 이미지(thumbnailUrl)를 붙여 응답 값을 모두 꺼낸다
- *    이미지 조회(같은 서비스의 상품 DB)가 실패하면 주문 상세도 실패한다. 트랜잭션은 롤백되고 원래 예외가 그대로 전파된다
- * 2. 트랜잭션 밖: 결제 내역(payment)·배송 정보(delivery)를 HTTP로 조회해 합친다. 응답을 기다리는 동안 DB 커넥션을 쥐지 않는다
- *    payment·delivery가 응답하지 못해도 주문 상세는 실패시키지 않고 paymentUnavailable·deliveryUnavailable = true로 응답한다
+ * 주문 상세.
+ * 주문은 읽기 전용 트랜잭션에서 읽고, 결제와 배송 정보는 트랜잭션 밖에서 HTTP로 조회한다. 응답을 기다리는 동안 DB 커넥션을 잡지 않기 위해서다.
+ * 결제나 배송 서비스가 응답하지 못해도 주문 상세는 보여 주고, 조회하지 못했다고 표시한다.
  */
 @Slf4j
 @Component
 public class OrderGetOrderDetailUseCase {
 
-    // 배송 건이 있을 수 있는 상태 (결제 이후). CREATED·PAYING·PAYMENT_FAILED·CANCELED는 배송 건이 없어 부르지 않는다
+    // 배송이 있을 수 있는 상태. 나머지 상태에서는 배송 서비스를 부르지 않는다
     private static final Set<OrderStatus> DELIVERY_STATUSES = Set.of(
             OrderStatus.PAID, OrderStatus.CONFIRMED, OrderStatus.RETURN_REQUESTED, OrderStatus.RETURNED);
     private final OrderRepository orderRepository;
@@ -61,19 +59,18 @@ public class OrderGetOrderDetailUseCase {
 
     public OrderDetailResponse getOrderDetail(Long buyerId, Long orderId) {
         LocalDateTime now = LocalDateTime.now();
-        // 트랜잭션 안에서 엔티티 값을 모두 꺼낸다. 트랜잭션 밖에서는 엔티티를 쓰지 않는다(지연 로딩 없음)
+        // 트랜잭션 밖에서는 지연 로딩을 할 수 없으므로 필요한 값을 여기서 모두 꺼낸다
         OrderDetailResponse base = readOnlyTransaction.execute(status -> {
             Order order = orderRepository.findWithItemsByIdAndBuyerId(orderId, buyerId)
                     .orElseThrow(() -> new DomainException(OrderErrorCode.ORDER_NOT_FOUND));
             return toDetail(order, now, getThumbnailUrls(order));
         });
 
-        // 내 주문인지 확인한 뒤에 결제 내역·배송 정보를 조회한다
         PaymentsResult payments = getPayments(base.orderId());
         return withRemote(base, payments, getDelivery(base));
     }
 
-    // 결제 내역 조회 결과. unavailable이면 payment 서비스가 응답하지 못한 것
+    /** @param unavailable 결제 서비스가 응답하지 못했으면 true */
     private record PaymentsResult(List<OrderPaymentResponse> payments, boolean unavailable) {
     }
 
@@ -88,7 +85,7 @@ public class OrderGetOrderDetailUseCase {
         }
     }
 
-    // 배송 정보 조회 결과. unavailable이면 delivery 서비스가 응답하지 못한 것
+    /** @param unavailable 배송 서비스가 응답하지 못했으면 true */
     private record DeliveryResult(OrderDeliveryResponse delivery, boolean unavailable) {
         static final DeliveryResult NONE = new DeliveryResult(null, false);
     }
@@ -101,15 +98,14 @@ public class OrderGetOrderDetailUseCase {
             return deliveryApi.findByOrderId(base.orderId())
                     .map(OrderDeliveryResponse::from)
                     .map(delivery -> new DeliveryResult(delivery, false))
-                    .orElse(DeliveryResult.NONE);   // 결제 직후 아직 배송 건이 없음 → 프론트는 "배송 준비 중"
+                    .orElse(DeliveryResult.NONE);   // 결제 직후라 아직 배송이 만들어지지 않았다
         } catch (DomainException e) {
             log.warn("배송 정보 조회에 실패해 주문 상세를 배송 정보 없이 응답합니다: orderId={}, reason={}", base.orderId(), e.getMessage());
             return new DeliveryResult(null, true);
         }
     }
 
-    // 옵션 ID → 현재 대표 이미지 URL (주문 목록과 같은 방식). 삭제된 상품도 이미지가 있으면 담긴다
-    // 조회 실패는 잡지 않는다: 주문 상세도 실패한다
+    /** 옵션별 현재 대표 이미지. 같은 서비스의 DB를 읽으므로 실패하면 주문 상세도 실패한다. */
     private Map<Long, String> getThumbnailUrls(Order order) {
         List<Long> optionIds = order.getItems().stream().map(OrderItem::getOptionId).distinct().toList();
         Map<Long, String> thumbnails = new HashMap<>();
@@ -119,7 +115,7 @@ public class OrderGetOrderDetailUseCase {
         return thumbnails;
     }
 
-    // 주문 DB 값만 담은 응답. 결제 내역·배송 정보는 비워 두고 트랜잭션 밖에서 withRemote로 채운다
+    /** 주문 DB의 값만 담는다. 결제·배송 정보는 비워 두고 withRemote가 채운다. */
     private OrderDetailResponse toDetail(Order order, LocalDateTime now, Map<Long, String> thumbnails) {
         OrderReturn orderReturn = order.getOrderReturn();
         return new OrderDetailResponse(
@@ -154,7 +150,6 @@ public class OrderGetOrderDetailUseCase {
         );
     }
 
-    // 주문 DB 값에 결제 내역·배송 정보·환불 상태를 채운다
     private OrderDetailResponse withRemote(OrderDetailResponse base, PaymentsResult payments, DeliveryResult delivery) {
         return new OrderDetailResponse(
                 base.orderId(),
@@ -188,7 +183,7 @@ public class OrderGetOrderDetailUseCase {
         );
     }
 
-    // 환불 상태: 반품 승인(RETURNED) 주문만 결제 시도의 REFUNDED 여부로 본다
+    /** 환불 상태는 주문에 저장된 값이 아니라 조회한 결제 내역으로 정한다. */
     private RefundStatus refundStatus(OrderStatus status, PaymentsResult payments) {
         if (status != OrderStatus.RETURNED) {
             return RefundStatus.NONE;

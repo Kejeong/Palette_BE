@@ -21,12 +21,11 @@ import java.util.Optional;
 
 public interface OrderItemRepository extends JpaRepository<OrderItem, Long>, JpaSpecificationExecutor<OrderItem> {
 
-    // 주문을 함께 가져와서 항목마다 주문을 따로 조회하지 않게 한다 (N+1 방지)
+    /** 항목마다 주문을 따로 조회하지 않도록 함께 가져온다 (N+1 방지). */
     @Override
     @EntityGraph(attributePaths = "order")
     Page<OrderItem> findAll(Specification<OrderItem> spec, Pageable pageable);
 
-    // 구매자 본인 주문이고 주문 상태가 맞는 항목만 한 번의 쿼리로 조회 (조건이 하나라도 안 맞으면 empty)
     @Query("""
             select new com.backend.shared.order.dto.ReviewableOrderItemDto(
                 i.id, i.productId, i.optionId, i.optionName, o.confirmedAt)
@@ -40,7 +39,7 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long>, Jpa
                                                         @Param("orderItemId") Long orderItemId,
                                                         @Param("status") OrderStatus status);
 
-    /** 상품별로 since 이후 결제한 주문(이 상태들)의 수량 합. 판매가 없는 상품은 결과에 없다 */
+    /** 상품별로 since 이후 결제한 수량. 판매가 없는 상품은 담지 않는다. */
     @Query("""
             select new com.backend.boundedContext.order.out.ProductSalesQuantity(oi.productId, sum(oi.quantity))
             from OrderItem oi join oi.order o
@@ -50,21 +49,21 @@ public interface OrderItemRepository extends JpaRepository<OrderItem, Long>, Jpa
     List<ProductSalesQuantity> sumQuantityByProductPaidSince(Collection<Long> productIds, LocalDateTime since,
                                                              Collection<OrderStatus> statuses);
 
-    /** (from, to]에 이 상태들로 바뀐 주문의 상품 ID */
+    /** 그사이(from 제외, to 포함) 이 상태로 바뀐 주문의 상품 */
     @Query("""
             select distinct oi.productId from OrderStatusHistory h join h.order o join o.items oi
             where h.createdAt > :from and h.createdAt <= :to and h.toStatus in :statuses
             """)
     List<Long> findProductIdsWithStatusChangedBetween(LocalDateTime from, LocalDateTime to, Collection<OrderStatus> statuses);
 
-    /** (from, to]에 결제한 주문(이 상태들)의 상품 ID */
+    /** 그사이(from 제외, to 포함) 결제한 주문의 상품 */
     @Query("""
             select distinct oi.productId from OrderItem oi join oi.order o
             where o.paidAt > :from and o.paidAt <= :to and o.status in :statuses
             """)
     List<Long> findProductIdsPaidBetween(LocalDateTime from, LocalDateTime to, Collection<OrderStatus> statuses);
 
-    /** 구매자가 since 이후 결제한(이 상태들) 상품. 상품마다 가장 최근 결제 시각으로 묶어 최근 순 */
+    /** 구매자가 since 이후 결제한 상품. 상품마다 가장 최근 결제 시각을 쓰고 최근 순서다. */
     @Query("""
             select new com.backend.shared.order.dto.PurchasedProductDto(oi.productId, max(o.paidAt))
             from OrderItem oi join oi.order o

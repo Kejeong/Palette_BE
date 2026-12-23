@@ -20,9 +20,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * 여러 UseCase가 함께 쓰는 조회.
- */
+/** 여러 UseCase가 함께 쓰는 조회 */
 @Component
 @RequiredArgsConstructor
 public class OrderSupport {
@@ -31,33 +29,31 @@ public class OrderSupport {
     private final OrderRepository orderRepository;
     private final ProductApi productApi;
 
-    // 회원 장바구니
     public Optional<Cart> findCart(Long memberId) {
         return cartRepository.findByMemberId(memberId);
     }
 
-    // 회원의 장바구니가 없으면 새로 생성
     public Cart getOrCreateCart(Long memberId) {
         return cartRepository.findByMemberId(memberId)
                 .orElseGet(() -> cartRepository.save(Cart.create(memberId)));
     }
 
-    // 결제가 끝나지 않은(결제 대기·결제 중) 주문에 들어 있는 옵션 ID
+    /** 결제가 끝나지 않은 주문에 든 옵션 */
     public Set<Long> findOptionIdsInPendingOrders(Long buyerId, Collection<Long> optionIds) {
         if (optionIds.isEmpty()) {
-            return Set.of();   // 빈 IN 절 방지
+            return Set.of();   // 빈 IN 절을 만들지 않는다
         }
 
         return new HashSet<>(orderRepository.findOptionIdsInOrders(buyerId, optionIds, Order.PAYMENT_UNFINISHED_STATUSES));
     }
 
-    // 주문 생성용: 장바구니를 잠가서 조회
+    /** 주문을 만드는 동안 장바구니가 바뀌지 않도록 잠근다. */
     public Cart getCartForUpdate(Long memberId) {
         return cartRepository.findByMemberIdForUpdate(memberId)
                 .orElseThrow(() -> new DomainException(OrderErrorCode.CART_ITEM_NOT_FOUND));
     }
 
-    // 주문 생성·결제용: 옵션이 없거나 판매 불가면 예외처리
+    /** 옵션이 하나라도 없거나 판매할 수 없으면 예외를 던진다. */
     public Map<Long, OptionSnapshotDto> getSaleableOptions(List<Long> optionIds) {
         Map<Long, OptionSnapshotDto> options = productApi.getOptions(optionIds).stream()
                 .collect(Collectors.toMap(OptionSnapshotDto::optionId, Function.identity()));

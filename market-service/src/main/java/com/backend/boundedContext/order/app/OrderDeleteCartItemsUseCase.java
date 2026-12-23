@@ -5,9 +5,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * 장바구니 항목 삭제
- */
 @Component
 @RequiredArgsConstructor
 public class OrderDeleteCartItemsUseCase {

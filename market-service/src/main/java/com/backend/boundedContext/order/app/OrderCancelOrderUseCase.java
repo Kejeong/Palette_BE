@@ -10,9 +10,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
-/**
- * 주문 취소
- */
+/** 구매자 주문 취소 */
 @Component
 @RequiredArgsConstructor
 public class OrderCancelOrderUseCase {

@@ -11,9 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 
-/**
- * 주문 항목
- */
+/** 주문 항목. 상품명과 가격은 주문 시점의 값을 저장해 두며, 나중에 상품이 바뀌어도 그대로다. */
 @Entity
 @Table(name = "market_order_item",
         uniqueConstraints = @UniqueConstraint(name = "uk_market_order_item_option", columnNames = {"order_id", "option_id"}))
@@ -54,18 +52,18 @@ public class OrderItem extends BaseIdAndTime {
     @Column(nullable = false)
     private long lineAmount;
 
-    // 주문 시점 정가 단가 (상품 가격 + 추가금). 표시용이고 금액 계산은 unitPrice만 쓴다
+    // 주문 시점의 정가. 화면 표시용이고 금액 계산에는 unitPrice만 쓴다
     @Column(nullable = false)
     private long listUnitPrice;
 
-    // 주문 시점 할인율 (%). 할인 중이 아니었으면 null. 표시용이고 (listUnitPrice - unitPrice)로 다시 계산하지 않는다
+    // 주문 시점의 할인율(%). 화면 표시용이라 저장한 값을 그대로 쓰고 다시 계산하지 않는다. 할인 중이 아니었으면 null
     private Integer discountRate;
 
-    // 상품 쿠폰 할인액 (상품 쿠폰이 붙지 않은 항목은 0). 항목 금액을 넘지 않는다
+    // 상품 쿠폰 할인액. 쿠폰이 붙지 않은 항목은 0
     @Column(nullable = false)
     private long discountAmount;
 
-    private Boolean restoreStock;  // 재고 복원여부
+    private Boolean restoreStock;   // 반품을 승인하기 전이면 null
 
     static OrderItem create(Order order, OrderItemSpec spec) {
         if (spec.quantity() < 1) {
@@ -90,9 +88,8 @@ public class OrderItem extends BaseIdAndTime {
         return item;
     }
 
-    // 상품 쿠폰 할인 적용 (주문 생성 때 한 번). 할인액은 0 이상, 항목 금액 이하
     void applyCouponDiscount(long discountAmount) {
-        // 정책상 할인 후 금액이 0원이 되는 쿠폰은 없다(쿠폰 쪽이 막는다). 들어오면 코드 오류
+        // 할인 후 0원이 되는 쿠폰은 정책상 없다. 여기에 걸리면 코드 오류다
         if (discountAmount < 0 || discountAmount >= lineAmount) {
             throw new IllegalArgumentException("상품 쿠폰 할인액이 항목 금액 범위를 벗어났습니다. orderItemId=" + getId()
                     + ", lineAmount=" + lineAmount + ", discountAmount=" + discountAmount);
@@ -100,28 +97,25 @@ public class OrderItem extends BaseIdAndTime {
         this.discountAmount = discountAmount;
     }
 
-    // 반품 승인 때 재고 복원 여부 기록 (Order.approveReturn에서만 부른다)
     void decideRestoreStock(boolean restore) {
         this.restoreStock = restore;
     }
 
-    // 상품 쿠폰 할인 후 항목 금액
     public long getDiscountedLineAmount() {
         return lineAmount - discountAmount;
     }
 
-    // 재고 차감, 복원 요청으로 변환
     public StockChangeDto toStockChangeDto() {
         return new StockChangeDto(order.getId(), getId(), optionId, quantity);
     }
 
-    // 구매 확정 이벤트 항목으로 변환 (정산 후보 생성용)
+    /** 정산에 쓸 구매 확정 이벤트 항목 */
     public ConfirmedOrderItemDto toConfirmedOrderItemDto() {
         return new ConfirmedOrderItemDto(getId(), productId, sellerId, unitPrice, quantity, lineAmount, discountAmount,
                 productName, optionName);
     }
 
-    // 결제 완료 이벤트 항목으로 변환 (배송 피킹 목록용)
+    /** 배송 준비에 쓸 결제 완료 이벤트 항목 */
     public PaidOrderItemDto toPaidOrderItemDto() {
         return new PaidOrderItemDto(getId(), productId, optionId, sellerId, sellerName, productName, optionName, quantity);
     }

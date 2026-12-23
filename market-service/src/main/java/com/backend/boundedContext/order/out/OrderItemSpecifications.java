@@ -8,9 +8,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * 주문 항목 조회 조건 (판매자 주문 항목 조회)
- */
+/** 판매자 주문 항목의 조회 조건 */
 public final class OrderItemSpecifications {
 
     private OrderItemSpecifications() {
@@ -20,19 +18,17 @@ public final class OrderItemSpecifications {
         return (root, query, cb) -> cb.equal(root.get("sellerId"), sellerId);
     }
 
-    // 상태
     public static Specification<OrderItem> statusIn(OrderStatus status, Collection<OrderStatus> visibleStatuses) {
         Collection<OrderStatus> statuses = status == null ? visibleStatuses : List.of(status);
         return (root, query, cb) -> root.get("order").get("status").in(statuses);
     }
 
-    // 주문일이 from 이후
     public static Specification<OrderItem> orderedFrom(LocalDate from) {
         if (from == null) return Specification.unrestricted();
         return (root, query, cb) -> cb.greaterThanOrEqualTo(root.get("order").get("createdAt"), from.atStartOfDay());
     }
 
-    // 주문일이 to 이전
+    /** 종료일 당일의 주문도 포함한다. */
     public static Specification<OrderItem> orderedTo(LocalDate to) {
         if (to == null) return Specification.unrestricted();
         return (root, query, cb) -> cb.lessThan(root.get("order").get("createdAt"), to.plusDays(1).atStartOfDay());
@@ -40,7 +36,7 @@ public final class OrderItemSpecifications {
 
     private static final char LIKE_ESCAPE = '\\';
 
-    // 주문번호 또는 상품명. 검색어의 %, _, 역슬래시는 글자 그대로 찾도록 이스케이프한다
+    /** 주문번호나 상품명으로 찾는다. 검색어의 %와 _도 글자 그대로 찾는다. */
     public static Specification<OrderItem> keywordContains(String keyword) {
         if (keyword == null || keyword.isBlank()) return Specification.unrestricted();
         String like = "%" + escapeLike(keyword.trim()) + "%";

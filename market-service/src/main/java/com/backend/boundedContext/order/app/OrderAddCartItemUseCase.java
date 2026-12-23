@@ -14,9 +14,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/**
- * 장바구니 담기
- */
 @Component
 @RequiredArgsConstructor
 public class OrderAddCartItemUseCase {
@@ -31,12 +28,10 @@ public class OrderAddCartItemUseCase {
                 .findFirst()
                 .orElseThrow(() -> new DomainException(OrderErrorCode.PRODUCT_NOT_FOUND));
 
-        // 판매가능여부 확인
         if (!option.saleable()) {
             throw new DomainException(OrderErrorCode.PRODUCT_NOT_ON_SALE);
         }
 
-        // 판매자 본인 상품은 담을 수 없음
         boolean selfProduct = memberApi.findSellerByMemberId(memberId)
                 .filter(seller -> seller.sellerId().equals(option.sellerId()))
                 .isPresent();
@@ -47,7 +42,7 @@ public class OrderAddCartItemUseCase {
 
         Cart cart = orderSupport.getOrCreateCart(memberId);
 
-        // 합산 후 수량이 옵션 재고를 넘으면 안됨 (재고 0인 품절 옵션도 여기서 막힘)
+        // 이미 담긴 수량까지 더해 재고를 넘는지 확인한다. 품절된 옵션도 여기서 막힌다
         int currentQuantity = cart.findItemByOptionId(optionId)
                 .map(CartItem::getQuantity)
                 .orElse(0);

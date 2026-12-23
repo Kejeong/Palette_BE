@@ -16,12 +16,11 @@ public interface CartRepository extends JpaRepository<Cart, Long> {
     @EntityGraph(attributePaths = "items")
     Optional<Cart> findByMemberId(Long memberId);
 
-    // 주문 생성 전에 장바구니 행을 잠금
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select c from Cart c where c.memberId = :memberId")
     Optional<Cart> findByMemberIdForUpdate(@Param("memberId") Long memberId);
 
-    /** 회원 장바구니의 옵션과 담은 시각 (최근에 담은 순) */
+    /** 장바구니에 담은 옵션. 최근에 담은 순서다. */
     @Query("""
             select new com.backend.shared.order.dto.CartOptionDto(i.optionId, i.createdAt)
             from CartItem i

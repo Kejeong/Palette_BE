@@ -31,14 +31,12 @@ import static com.backend.boundedContext.order.out.OrderItemSpecifications.order
 import static com.backend.boundedContext.order.out.OrderItemSpecifications.sellerEquals;
 import static com.backend.boundedContext.order.out.OrderItemSpecifications.statusIn;
 
-/**
- * 판매자 주문 항목 조회
- */
+/** 판매자의 상품이 든 주문 항목 조회 */
 @Component
 @RequiredArgsConstructor
 public class OrderGetSellerOrderItemsUseCase {
 
-    // 판매자에게 보여줄 주문 상태
+    // 결제 전이거나 취소된 주문은 판매자에게 보여 주지 않는다
     static final List<OrderStatus> SELLER_VISIBLE_STATUSES = List.of(
             OrderStatus.PAID,
             OrderStatus.CONFIRMED,
@@ -46,7 +44,6 @@ public class OrderGetSellerOrderItemsUseCase {
             OrderStatus.RETURNED
     );
 
-    // 주문일 최신순,
     private static final Sort LATEST = Sort.by(Sort.Order.desc("order.createdAt"), Sort.Order.desc("id"));
 
     private final OrderItemRepository orderItemRepository;
@@ -81,7 +78,6 @@ public class OrderGetSellerOrderItemsUseCase {
         return PageResponse.from(items, item -> SellerOrderItemResponse.from(item, thumbnails.get(item.getOptionId())));
     }
 
-    // 이 페이지 항목의 옵션 ID → 상품의 현재 대표 이미지 URL (상품 조회 1번)
     private Map<Long, String> getThumbnailUrls(List<OrderItem> items) {
         List<Long> optionIds = items.stream()
                 .map(OrderItem::getOptionId)
@@ -97,14 +93,12 @@ public class OrderGetSellerOrderItemsUseCase {
         return thumbnails;
     }
 
-    // 결제 전·취소 상태로는 조회할 수 없다
     private void validateStatus(OrderStatus status) {
         if (status != null && !SELLER_VISIBLE_STATUSES.contains(status)) {
             throw new DomainException(OrderErrorCode.ORDER_STATUS_INVALID);
         }
     }
 
-    // 조회기간 검증
     private void validatePeriod(LocalDate from, LocalDate to) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new DomainException(OrderErrorCode.ORDER_PERIOD_INVALID);

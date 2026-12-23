@@ -8,9 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Optional;
 
-/**
- * 구매자 본인의 구매 확정 주문 항목 조회 (리뷰 작성 자격 확인용, 다른 컨텍스트 공개용)
- */
+/** 구매자가 구매 확정한 주문 항목을 찾는다. 리뷰를 쓸 수 있는지 확인할 때 쓴다. */
 @Component
 @RequiredArgsConstructor
 public class OrderFindConfirmedOrderItemUseCase {
