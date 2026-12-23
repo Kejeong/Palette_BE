@@ -10,9 +10,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
-/**
- * 상품 판매 중지 및 삭제로 인한 결제 대기 주문 일괄 취소
- */
+/** 상품이 판매 중지되거나 삭제되면 그 상품이 든 결제 대기 주문을 취소한다. */
 @Component
 @RequiredArgsConstructor
 public class OrderCancelPendingOrdersUseCase {
@@ -32,12 +30,12 @@ public class OrderCancelPendingOrdersUseCase {
             return 0;
         }
 
-        // id 순서대로 잠금
+        // 항상 id 순서로 잠가 데드락을 막는다
         List<Order> orders = orderRepository.findAllByIdInForUpdate(orderIds);
 
         int canceled = 0;
         for (Order order : orders) {
-            // 조회 이후 결제 완료,구매자 취소 및 만료가 먼저 반영됐을 수 있어서 잠근 뒤 다시 확인
+            // 대상을 조회한 뒤 결제나 취소가 먼저 반영됐을 수 있어, 잠근 뒤 다시 확인한다
             if (!order.isPaymentPending()) {
                 continue;
             }

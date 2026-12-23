@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.domain.CartItem;
 import com.backend.shared.order.dto.ConfirmType;
@@ -80,8 +81,8 @@ class OrderListPriceQaTest {
         });
 
         OrderCreateResponse response = new OrderCreateOrderUseCase(orderSupport, orderRepository, POLICY, productApi,
-                memberApi, new OrderCouponPolicy(false), orderCouponPort)
-                .create(BUYER_ID, null, List.of(1L), 28_000, null);
+                memberApi, new OrderPricing(POLICY, new OrderCouponPolicy(false), orderCouponPort))
+                .create(BUYER_ID, null, List.of(1L), 28_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST);
 
         assertThat(response.totalPrice()).isEqualTo(28_000);
         assertThat(response.shippingFee()).isEqualTo(2_500);
@@ -134,12 +135,13 @@ class OrderListPriceQaTest {
     @DisplayName("구매 확정 이벤트 항목(정산 후보)은 unitPrice·lineAmount만 담고 정가가 섞이지 않는다")
     void confirmedEvent_usesUnitPrice() {
         LocalDateTime now = LocalDateTime.of(2026, 11, 12, 10, 0);
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(null, 10L, OPTION_ID, SELLER_ID, "립스틱", "대용량", "상점", 13_000, 2, 15_000, 20)),
                 now, 15);
         ReflectionTestUtils.setField(order, "id", 500L);
         ReflectionTestUtils.setField(order.getItems().get(0), "id", 900L);
-        order.pay(now.plusMinutes(1));
+        OrderFixtures.pay(order, now.plusMinutes(1));
+        order.markDelivered(now.plusHours(20));
         order.confirm(ConfirmType.MANUAL, now.plusDays(1));
 
         ConfirmedOrderItemDto dto = order.getItems().get(0).toConfirmedOrderItemDto();
@@ -152,13 +154,13 @@ class OrderListPriceQaTest {
     @DisplayName("상품 기간 할인만 있고 상품 쿠폰이 없는 판매자 항목: discountAmount 0, discountedLineAmount = lineAmount(할인가 기준)")
     void sellerRow_productDiscountIsNotCouponDiscount() {
         LocalDateTime now = LocalDateTime.of(2026, 11, 12, 10, 0);
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(null, 10L, OPTION_ID, SELLER_ID, "립스틱", "기본", "상점", 15_000, 2, 20_000, 25)),
                 now, 15);
         ReflectionTestUtils.setField(order, "id", 500L);
         OrderItem item = order.getItems().get(0);
         ReflectionTestUtils.setField(item, "id", 900L);
-        order.pay(now.plusMinutes(1));
+        OrderFixtures.pay(order, now.plusMinutes(1));
 
         SellerOrderItemResponse row = SellerOrderItemResponse.from(item);
 

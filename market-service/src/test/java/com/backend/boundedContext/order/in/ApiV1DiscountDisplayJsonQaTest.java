@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.in;
 
+import com.backend.boundedContext.order.app.OrderCreateGate;
 import com.backend.boundedContext.order.app.OrderFacade;
 import com.backend.boundedContext.order.in.dto.CartItemResponse;
 import com.backend.boundedContext.order.in.dto.CartResponse;
@@ -43,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest({ApiV1CartController.class, ApiV1OrderController.class, ApiV1SellerOrderItemController.class})
 @Import({SecurityConfig.class, JwtTokenProvider.class, JwtAuthenticationEntryPoint.class,
-        JwtAccessDeniedHandler.class, SecurityErrorResponseWriter.class})
+        JwtAccessDeniedHandler.class, SecurityErrorResponseWriter.class, OrderCreateGate.class})
 class ApiV1DiscountDisplayJsonQaTest {
 
     private static final long MEMBER_ID = 3L;

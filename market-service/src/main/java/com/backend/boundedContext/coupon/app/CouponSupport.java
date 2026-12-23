@@ -56,6 +56,21 @@ public class CouponSupport {
                 .orElseThrow(() -> new DomainException(CouponErrorCode.COUPON_NOT_FOUND));
     }
 
+    /**
+     * 예약용 쿠폰 조회. 수량 제한이 없으면 공유 잠금으로 읽어 같은 쿠폰의 예약이 서로 기다리지 않게 하고,
+     * 수량 제한이 있으면 쓰기 잠금으로 읽는다. 공유 잠금을 쥔 채 남은 수량을 UPDATE 하면
+     * 두 요청이 서로의 공유 잠금을 기다리는 교착 상태가 생기기 때문이다
+     */
+    public Coupon getCouponForReserve(Long couponId) {
+        boolean quantityLimited = couponRepository.findQuantityLimitedById(couponId)
+                .orElseThrow(() -> new DomainException(CouponErrorCode.COUPON_NOT_FOUND));
+        if (quantityLimited) {
+            return getCouponForUpdate(couponId);
+        }
+        return couponRepository.findByIdForShare(couponId)
+                .orElseThrow(() -> new DomainException(CouponErrorCode.COUPON_NOT_FOUND));
+    }
+
     // 쿠폰별 사용(USED) 수와 할인 합계. 사용 기록이 없는 쿠폰은 결과에 없으므로 getOrDefault로 꺼낸다
     public Map<Long, CouponUsageStat> getUsedStats(Collection<Long> couponIds) {
         if (couponIds.isEmpty()) {

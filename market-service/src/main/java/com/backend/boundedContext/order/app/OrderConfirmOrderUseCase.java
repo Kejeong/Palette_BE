@@ -11,10 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
-/**
- * 구매자 수동 구매 확정
- * 결제 완료주문을 확정하고 OrderConfirmedEvent를 발행한다.
- */
+/** 구매자가 직접 하는 구매 확정 */
 @Component
 @RequiredArgsConstructor
 public class OrderConfirmOrderUseCase {
@@ -23,7 +20,7 @@ public class OrderConfirmOrderUseCase {
     private final OrderConfirmSupport orderConfirmSupport;
 
     public OrderConfirmResponse confirm(Long buyerId, Long orderId) {
-        // 자동 확정·반품 요청과 겹칠 수 있어 주문 행을 잠가서 조회
+        // 자동 확정이나 반품 요청과 겹칠 수 있어 주문을 잠근다
         Order order = orderRepository.findByIdAndBuyerIdForUpdate(orderId, buyerId)
                 .orElseThrow(() -> new DomainException(OrderErrorCode.ORDER_NOT_FOUND));
 

@@ -7,9 +7,6 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/**
- * 주문 상태 이력
- */
 @Entity
 @Table(name = "order_status_history")
 @Getter
@@ -28,7 +25,7 @@ public class OrderStatusHistory extends BaseIdAndTime {
     @Column(nullable = false, length = 30)
     private OrderStatus toStatus;
 
-    // 주문취소,반품,반품 거절사유
+    // 취소, 결제 실패, 반품 요청, 반품 거절 사유. 사유가 없는 변경이면 null
     @Column(length = 300)
     private String reason;
 

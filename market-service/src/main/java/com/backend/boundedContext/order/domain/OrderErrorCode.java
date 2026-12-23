@@ -5,9 +5,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.Accessors;
 
-/**
- * 주문 컨텍스트(장바구니·주문) 오류 코드
- */
+/** 주문과 장바구니의 오류 코드 */
 @Getter
 @RequiredArgsConstructor
 @Accessors(fluent = true)
@@ -19,7 +17,7 @@ public enum OrderErrorCode implements ErrorCode {
     SELF_PURCHASE_NOT_ALLOWED(400, "본인이 판매하는 상품은 구매할 수 없습니다."),
     CART_ITEM_IN_PENDING_ORDER(409, "결제 대기 중인 주문에 포함된 상품입니다."),
 
-    // 상품 관련
+    // 상품
     PRODUCT_NOT_FOUND(404, "상품을 찾을 수 없습니다."),
     PRODUCT_NOT_ON_SALE(409, "판매 중인 상품이 아닙니다."),
     STOCK_EXCEEDED(400, "재고보다 많은 수량을 담을 수 없습니다."),

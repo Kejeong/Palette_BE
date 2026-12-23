@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.OrderPolicy;
@@ -49,14 +50,14 @@ class OrderExpireOrdersUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        // OrderPolicy는 값 객체라 실제로 만들고(만료 여유 1분), 재고 복원까지 보려고 OrderCancelSupport도 실제 객체를 쓴다
+        // OrderPolicy는 값 객체라 실제로 만들고(만료 여유 1분), 재고 복원까지 보려고 OrderLocker와 OrderCancelSupport도 실제 객체를 쓴다
         useCase = new OrderExpireOrdersUseCase(orderRepository, new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000),
-                new OrderCancelSupport(productApi, orderCouponPort));
+                new OrderLocker(orderRepository, productApi), new OrderCancelSupport(productApi, orderCouponPort));
     }
 
     /** CREATED_AT에 만든 결제 대기 주문 (만료 시각 = CREATED_AT + 15분) */
     private Order pendingOrder() {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), CREATED_AT, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         return order;
@@ -100,7 +101,7 @@ class OrderExpireOrdersUseCaseTest {
     @DisplayName("expire: 조회 후 결제가 먼저 끝나 PAID면 건너뛰고 재고를 복원하지 않는다")
     void expire_paid() {
         Order order = pendingOrder();
-        order.pay(EXPIRES_AT.minusSeconds(1));   // 만료 직전 결제
+        OrderFixtures.pay(order, EXPIRES_AT.minusSeconds(1));   // 만료 직전 결제
         given(orderRepository.findProductIdsByOrderId(ORDER_ID)).willReturn(List.of(PRODUCT_ID));
         given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
 

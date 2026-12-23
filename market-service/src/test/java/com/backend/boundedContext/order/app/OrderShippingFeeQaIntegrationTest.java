@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.in.dto.OrderCreateResponse;
 import com.backend.boundedContext.order.in.dto.OrderDetailResponse;
@@ -115,7 +116,7 @@ class OrderShippingFeeQaIntegrationTest {
     @DisplayName("V10: shipping_fee 없이 넣은 행(V10 이전 주문 흉내)은 0이 되고 pay_amount는 그대로다")
     void v10_defaultForRowsWithoutShippingFee() {
         Long cartItemId = givenCartItem(20_000);
-        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 20_000, null,
+        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 20_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
         orderIds.add(created.orderId());
 
@@ -141,7 +142,7 @@ class OrderShippingFeeQaIntegrationTest {
     void noCoupon_sendingPayAmountIsPriceChanged_andNothingSaved() {
         Long cartItemId = givenCartItem(20_000);
 
-        assertThatThrownBy(() -> orderFacade.createOrder(buyerId, null, List.of(cartItemId), 22_500, null,
+        assertThatThrownBy(() -> orderFacade.createOrder(buyerId, null, List.of(cartItemId), 22_500, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE))
                 .isInstanceOf(DomainException.class)
                 .hasFieldOrPropertyWithValue("resultCode", "409-PRICE_CHANGED")
@@ -157,10 +158,10 @@ class OrderShippingFeeQaIntegrationTest {
         Long cartItemId = givenCartItem(20_000);
         String key = "qa-210-" + buyerId;
 
-        OrderCreateResponse first = orderFacade.createOrder(buyerId, key, List.of(cartItemId), 20_000, null,
+        OrderCreateResponse first = orderFacade.createOrder(buyerId, key, List.of(cartItemId), 20_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
         orderIds.add(first.orderId());
-        OrderCreateResponse retry = orderFacade.createOrder(buyerId, key, List.of(cartItemId), 20_000, null,
+        OrderCreateResponse retry = orderFacade.createOrder(buyerId, key, List.of(cartItemId), 20_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
 
         assertThat(retry.orderId()).isEqualTo(first.orderId());
@@ -173,7 +174,7 @@ class OrderShippingFeeQaIntegrationTest {
     @DisplayName("주문 상세는 shippingFee와 배송비 포함 payAmount, 목록은 payAmount(= totalPrice 호환 필드)를 준다")
     void detailAndList_showShippingFee() {
         Long cartItemId = givenCartItem(20_000);
-        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 20_000, null,
+        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 20_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
         orderIds.add(created.orderId());
 
@@ -192,7 +193,7 @@ class OrderShippingFeeQaIntegrationTest {
     @DisplayName("V10 이전 주문(shipping_fee=0, pay_amount=상품 합계)을 결제하면 배송비 0, 금액은 저장된 pay_amount로 보낸다 (다시 계산하지 않음)")
     void legacyOrder_paysWithoutShippingFee() {
         Long cartItemId = givenCartItem(20_000);
-        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 20_000, null,
+        OrderCreateResponse created = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 20_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
         orderIds.add(created.orderId());
         jdbcTemplate.update("update market_order set shipping_fee = 0, pay_amount = total_price where id = ?",

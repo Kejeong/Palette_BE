@@ -1,6 +1,6 @@
 package com.backend.boundedContext.order.app;
 
-import com.backend.boundedContext.order.app.OrderPaymentSupport.PaymentAttempt;
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.out.OrderCouponPort;
@@ -29,9 +29,9 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -59,7 +59,7 @@ class OrderPaymentSupportTest {
     }
 
     private Order payingOrder(String key) {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         order.startPaying(key, LocalDateTime.now());
@@ -85,9 +85,10 @@ class OrderPaymentSupportTest {
         order.completePayment(LocalDateTime.now());
         given(paymentApi.pay(any())).willReturn(PAID);
 
-        PaymentAttempt attempt = support().requestAndApply(support().toPayCommand(order), LocalDateTime.now());
+        PaymentOutcome outcome = support().requestAndApply(support().toPayCommand(order), LocalDateTime.now());
 
-        assertThat(attempt.order().getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(outcome).isEqualTo(new PaymentOutcome.Paid(order, 77L));
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         verifyNoInteractions(orderCouponPort, eventPublisher);
         verify(paymentApi, never()).cancelPayment(any());
     }
@@ -102,8 +103,9 @@ class OrderPaymentSupportTest {
         order.cancel(OrderCancelType.USER, "테스트", LocalDateTime.now());
         given(paymentApi.pay(any())).willReturn(PAID);
 
-        support().requestAndApply(command, LocalDateTime.now());
+        PaymentOutcome outcome = support().requestAndApply(command, LocalDateTime.now());
 
+        assertThat(outcome).isEqualTo(new PaymentOutcome.NotReflected());
         verify(paymentApi).cancelPayment(KEY);
         verifyNoInteractions(orderCouponPort, eventPublisher);
     }
@@ -115,8 +117,9 @@ class OrderPaymentSupportTest {
         PayCommand oldCommand = new PayCommand(ORDER_ID, order.getOrderNumber(), 3L, 20_000, 0, 0, order.getExpiresAt(), KEY);
         given(paymentApi.pay(any())).willReturn(PAID);
 
-        support().requestAndApply(oldCommand, LocalDateTime.now());
+        PaymentOutcome outcome = support().requestAndApply(oldCommand, LocalDateTime.now());
 
+        assertThat(outcome).isEqualTo(new PaymentOutcome.NotReflected());
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYING);
         verify(paymentApi).cancelPayment(KEY);
     }
@@ -125,34 +128,52 @@ class OrderPaymentSupportTest {
     @DisplayName("FAILED_* 결과는 결제 취소를 부르지 않는다")
     void failed_noCompensation() {
         Order order = payingOrder(KEY);
-        given(paymentApi.pay(any())).willReturn(new PayResultDto(null, PayResultStatus.FAILED_ORDER_EXPIRED, 0, 0));
+        PayResultDto expired = new PayResultDto(null, PayResultStatus.FAILED_ORDER_EXPIRED, 0, 0);
+        given(paymentApi.pay(any())).willReturn(expired);
 
-        support().requestAndApply(support().toPayCommand(order), LocalDateTime.now());
+        PaymentOutcome outcome = support().requestAndApply(support().toPayCommand(order), LocalDateTime.now());
 
+        assertThat(outcome).isEqualTo(new PaymentOutcome.Failed(order, expired));
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYMENT_FAILED);
         verify(paymentApi, never()).cancelPayment(any());
     }
+
     @Test
-    @DisplayName("첫 결제 요청: 내부 키 인증 실패(503-INTERNAL_API_AUTH_FAILED)는 결제가 없었으므로 PAYMENT_FAILED + 503 그대로")
+    @DisplayName("결제 취소(보상)에 실패해도 예외 없이 NotReflected로 알리고 ERROR 로그를 남긴다")
+    void compensationFails_notReflected(CapturedOutput output) {
+        Order order = payingOrder("ORDER-500-PAY-second");
+        PayCommand oldCommand = new PayCommand(ORDER_ID, order.getOrderNumber(), 3L, 20_000, 0, 0, order.getExpiresAt(), KEY);
+        given(paymentApi.pay(any())).willReturn(PAID);
+        willThrow(new IllegalStateException("payment 응답 없음")).given(paymentApi).cancelPayment(KEY);
+
+        PaymentOutcome outcome = support().requestAndApply(oldCommand, LocalDateTime.now());
+
+        assertThat(outcome).isEqualTo(new PaymentOutcome.NotReflected());
+        assertThat(output).contains("결제 취소(보상)에 실패했습니다");
+    }
+
+    @Test
+    @DisplayName("첫 결제 요청: 내부 키 인증 실패(503-INTERNAL_API_AUTH_FAILED)는 결제가 없었으므로 PAYMENT_FAILED + 503을 담은 Rejected")
     void firstRequest_authFailed_paymentFailed() {
         Order order = payingOrder(KEY);
         DomainException authFailed = new DomainException(GlobalErrorCode.INTERNAL_API_AUTH_FAILED);
         given(paymentApi.pay(any())).willThrow(authFailed);
 
-        assertThatThrownBy(() -> support().requestAndApply(support().toPayCommand(order), LocalDateTime.now()))
-                .isSameAs(authFailed);
+        PaymentOutcome outcome = support().requestAndApply(support().toPayCommand(order), LocalDateTime.now());
+
+        assertThat(outcome).isEqualTo(new PaymentOutcome.Rejected(authFailed));
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYMENT_FAILED);
     }
 
     @Test
-    @DisplayName("재확인: 내부 키 인증 실패(503-INTERNAL_API_AUTH_FAILED)는 결과 불명. PAYING 유지, 예외 없이 unknown, WARN 로그")
+    @DisplayName("재확인: 내부 키 인증 실패(503-INTERNAL_API_AUTH_FAILED)는 결과 불명. PAYING 유지, Unknown, WARN 로그")
     void recheck_authFailed_unknown(CapturedOutput output) {
         Order order = payingOrder(KEY);
         given(paymentApi.pay(any())).willThrow(new DomainException(GlobalErrorCode.INTERNAL_API_AUTH_FAILED));
 
-        PaymentAttempt attempt = support().recheckAndApply(support().toPayCommand(order), LocalDateTime.now());
+        PaymentOutcome outcome = support().recheckAndApply(support().toPayCommand(order), LocalDateTime.now());
 
-        assertThat(attempt.isUnknown()).isTrue();
+        assertThat(outcome).isEqualTo(new PaymentOutcome.Unknown());
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYING);
         verifyNoInteractions(orderCouponPort, eventPublisher);
         assertThat(output).contains("WARN").contains("결제 재확인 요청이 내부 키 인증에서 막혀 주문을 결제 중으로 둡니다")
@@ -160,13 +181,15 @@ class OrderPaymentSupportTest {
     }
 
     @Test
-    @DisplayName("재확인: 다른 4xx 거절(404-WALLET_NOT_FOUND)은 지금처럼 PAYMENT_FAILED + 같은 오류")
+    @DisplayName("재확인: 다른 4xx 거절(404-WALLET_NOT_FOUND)은 지금처럼 PAYMENT_FAILED + 같은 오류를 담은 Rejected")
     void recheck_otherRejection_paymentFailed() {
         Order order = payingOrder(KEY);
-        given(paymentApi.pay(any())).willThrow(new DomainException("404-WALLET_NOT_FOUND", "지갑을 찾을 수 없습니다.", null));
+        DomainException walletNotFound = new DomainException("404-WALLET_NOT_FOUND", "지갑을 찾을 수 없습니다.", null);
+        given(paymentApi.pay(any())).willThrow(walletNotFound);
 
-        assertThatThrownBy(() -> support().recheckAndApply(support().toPayCommand(order), LocalDateTime.now()))
-                .extracting("resultCode").isEqualTo("404-WALLET_NOT_FOUND");
+        PaymentOutcome outcome = support().recheckAndApply(support().toPayCommand(order), LocalDateTime.now());
+
+        assertThat(outcome).isEqualTo(new PaymentOutcome.Rejected(walletNotFound));
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYMENT_FAILED);
     }
 
@@ -176,9 +199,9 @@ class OrderPaymentSupportTest {
         Order order = payingOrder(KEY);
         given(paymentApi.pay(any())).willReturn(PAID);
 
-        PaymentAttempt attempt = support().recheckAndApply(support().toPayCommand(order), LocalDateTime.now());
+        PaymentOutcome outcome = support().recheckAndApply(support().toPayCommand(order), LocalDateTime.now());
 
-        assertThat(attempt.isUnknown()).isFalse();
+        assertThat(outcome).isEqualTo(new PaymentOutcome.Paid(order, 77L));
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
     }
 }

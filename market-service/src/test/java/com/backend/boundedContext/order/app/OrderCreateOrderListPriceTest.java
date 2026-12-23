@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.domain.CartItem;
 import com.backend.boundedContext.order.domain.Order;
@@ -57,8 +58,9 @@ class OrderCreateOrderListPriceTest {
     @Mock OrderCouponPort orderCouponPort;
 
     private OrderCreateOrderUseCase useCase(boolean couponEnabled) {
-        return new OrderCreateOrderUseCase(orderSupport, orderRepository, new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000),
-                productApi, memberApi, new OrderCouponPolicy(couponEnabled), orderCouponPort);
+        OrderPolicy orderPolicy = new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000);
+        return new OrderCreateOrderUseCase(orderSupport, orderRepository, orderPolicy, productApi, memberApi,
+                new OrderPricing(orderPolicy, new OrderCouponPolicy(couponEnabled), orderCouponPort));
     }
 
     private OptionSnapshotDto option(long price, long listPrice, Integer discountRate) {
@@ -100,7 +102,7 @@ class OrderCreateOrderListPriceTest {
         // 정가 20,000원, 25% 할인 → 15,000원 x 2
         givenCart(option(15_000, 20_000, 25), 2, true);
 
-        OrderCreateResponse response = useCase(false).create(BUYER_ID, null, List.of(1L), 30_000, null);
+        OrderCreateResponse response = useCase(false).create(BUYER_ID, null, List.of(1L), 30_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST);
 
         OrderItem item = savedOrder().getItems().get(0);
         assertThat(item.getUnitPrice()).isEqualTo(15_000);
@@ -118,7 +120,7 @@ class OrderCreateOrderListPriceTest {
     void notDiscounted() {
         givenCart(option(15_000, 15_000, null), 1, true);
 
-        useCase(false).create(BUYER_ID, null, List.of(1L), 15_000, null);
+        useCase(false).create(BUYER_ID, null, List.of(1L), 15_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST);
 
         OrderItem item = savedOrder().getItems().get(0);
         assertThat(item.getListUnitPrice()).isEqualTo(item.getUnitPrice()).isEqualTo(15_000);
@@ -132,7 +134,7 @@ class OrderCreateOrderListPriceTest {
         // (15,000 − 13,000) / 15,000 = 13%로 다시 계산하면 상품 상세(20%)와 달라진다
         givenCart(option(13_000, 15_000, 20), 1, true);
 
-        useCase(false).create(BUYER_ID, null, List.of(1L), 13_000, null);
+        useCase(false).create(BUYER_ID, null, List.of(1L), 13_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST);
 
         OrderItem item = savedOrder().getItems().get(0);
         assertThat(item.getUnitPrice()).isEqualTo(13_000);
@@ -150,7 +152,7 @@ class OrderCreateOrderListPriceTest {
     void priceChangedAtDiscountBoundary(String when, long expected, long currentPrice, long listPrice, Integer rate) {
         givenCart(option(currentPrice, listPrice, rate), 1, false);
 
-        assertThatThrownBy(() -> useCase(false).create(BUYER_ID, null, List.of(1L), expected, null))
+        assertThatThrownBy(() -> useCase(false).create(BUYER_ID, null, List.of(1L), expected, OrderFixtures.SHIPPING_ADDRESS_REQUEST))
                 .isInstanceOf(DomainException.class)
                 .hasFieldOrPropertyWithValue("resultCode", "409-PRICE_CHANGED")
                 .hasFieldOrPropertyWithValue("data", new PriceChangedResponse(currentPrice));
@@ -166,7 +168,7 @@ class OrderCreateOrderListPriceTest {
         given(orderCouponPort.reserveProductCoupon(eq(BUYER_ID), eq(CODE), eq(ORDER_ID), eq(1L), eq(10L), eq(30_000L), any()))
                 .willReturn(5_000L);
 
-        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L), 25_000, null,   // 예상 금액은 배송비를 뺀 금액
+        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L), 25_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,   // 예상 금액은 배송비를 뺀 금액
                 new OrderCouponSelection(List.of(new OrderCouponSelection.ProductCoupon(1L, CODE)), null));
 
         verify(orderCouponPort).reserveProductCoupon(eq(BUYER_ID), eq(CODE), eq(ORDER_ID), eq(1L), eq(10L), eq(30_000L), any());

@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.out;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.LocalDateTime;
@@ -37,7 +38,7 @@ class OrderItemKeywordEscapeIntegrationTest {
     @BeforeEach
     void setUp() {
         for (String productName : List.of("할인100%세트", "할인1000세트", "a_b크림", "axb크림", "c\\d로션", "cd로션")) {
-            Order order = Order.create(ThreadLocalRandom.current().nextLong(7_000_000_000L, 8_000_000_000L),
+            Order order = OrderFixtures.order(ThreadLocalRandom.current().nextLong(7_000_000_000L, 8_000_000_000L),
                     List.of(new OrderItemSpec(null, 10L, 100L, sellerId, productName, "기본", "상점", 10_000, 1)),
                     LocalDateTime.now(), 15);
             orderIds.add(transactionTemplate.execute(status -> orderRepository.save(order).getId()));

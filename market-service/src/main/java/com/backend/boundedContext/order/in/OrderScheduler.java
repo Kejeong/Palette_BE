@@ -13,9 +13,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 
-/**
- * 주문 스케줄러
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -24,7 +21,7 @@ public class OrderScheduler {
     private final OrderFacade orderFacade;
     private final OrderPolicy orderPolicy;
 
-    // 결제 후 7일 자동 구매 확정
+    /** 배송 완료 후 일정 기간이 지난 주문을 구매 확정한다. */
     @Scheduled(fixedDelayString = "${custom.order.autoConfirmIntervalSeconds}", timeUnit = TimeUnit.SECONDS)
     public void autoConfirmOrders() {
         LocalDateTime now = LocalDateTime.now();
@@ -33,7 +30,7 @@ public class OrderScheduler {
                 orderId -> orderFacade.autoConfirmOrder(orderId, now));
     }
 
-    // 결제 만료 취소
+    /** 결제 시간이 지난 주문을 취소한다. */
     @Scheduled(fixedDelayString = "${custom.order.expireIntervalSeconds}", timeUnit = TimeUnit.SECONDS)
     public void expireOrders() {
         LocalDateTime now = LocalDateTime.now();
@@ -42,7 +39,7 @@ public class OrderScheduler {
                 orderId -> orderFacade.expireOrder(orderId, now));
     }
 
-    // 결제 중(PAYING) 재확인: 같은 키로 결제를 다시 불러 PAID·PAYMENT_FAILED로 정리
+    /** 결제 결과를 모르는 주문을 정리한다. */
     @Scheduled(fixedDelayString = "${custom.order.payingRecheckIntervalSeconds}", timeUnit = TimeUnit.SECONDS)
     public void recheckPayingOrders() {
         LocalDateTime now = LocalDateTime.now();
@@ -51,7 +48,7 @@ public class OrderScheduler {
                 orderId -> orderFacade.recheckPayingOrder(orderId, now));
     }
 
-    // 반품 환불 확인: 결제 서비스가 환불했는지 확인해 주문에 기록하고, 오래 환불되지 않으면 ERROR로 알린다
+    /** 승인한 반품이 환불됐는지 확인한다. */
     @Scheduled(fixedDelayString = "${custom.order.refundCheckIntervalSeconds}", timeUnit = TimeUnit.SECONDS)
     public void checkRefunds() {
         LocalDateTime now = LocalDateTime.now();
@@ -60,7 +57,7 @@ public class OrderScheduler {
                 orderId -> orderFacade.checkRefund(orderId, now));
     }
 
-    // 대상을 schedulerBatchSize건씩 id 순으로 조회하고, 한 건씩 처리한다.
+    /** 대상을 id 순으로 나눠 조회하고 한 건씩 처리한다. 한 건이 실패해도 나머지는 계속 처리한다. */
     private void processInBatches(String jobName, String doneLabel,
                                   BiFunction<Long, Integer, List<Long>> findTargets,
                                   Predicate<Long> process) {

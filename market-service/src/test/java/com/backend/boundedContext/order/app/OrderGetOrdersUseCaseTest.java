@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItem;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
@@ -58,7 +59,7 @@ class OrderGetOrdersUseCaseTest {
         for (int i = 0; i < productNames.length; i++) {
             specs.add(new OrderItemSpec(null, 10L + i, 100L + i, 2L, productNames[i], "기본", "상점", 10_000, 1));
         }
-        Order order = Order.create(BUYER_ID, specs, orderedAt, 15);
+        Order order = OrderFixtures.order(BUYER_ID, specs, orderedAt, 15);
         ReflectionTestUtils.setField(order, "id", orderId);
         long itemId = 1;
         for (OrderItem item : order.getItems()) {
@@ -123,7 +124,7 @@ class OrderGetOrdersUseCaseTest {
     void paidAt() {
         LocalDateTime now = LocalDateTime.now();
         Order order = orderAt(now, 502L, "립스틱");
-        order.pay(now);
+        OrderFixtures.pay(order, now);
         given(orderRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(order), PAGE, 1));
 
@@ -140,7 +141,7 @@ class OrderGetOrdersUseCaseTest {
     void deliveredAt() {
         LocalDateTime now = LocalDateTime.now();
         Order order = orderAt(now, 503L, "립스틱");
-        order.pay(now);
+        OrderFixtures.pay(order, now);
         order.markDelivered(now.plusDays(2));
         given(orderRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(order), PAGE, 1));

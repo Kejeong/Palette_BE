@@ -16,9 +16,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 다른 서비스가 호출하는 주문 내부 API. 규칙은 {@link OrderApi}를 따른다.
- * 서비스끼리만 부르는 API라 Swagger에서 숨긴다.
- * TODO 서비스 간 인증 방식이 정해지면 보안 설정 추가
+ * 다른 서비스가 부르는 내부 API. 규칙은 {@link OrderApi}에 있다.
+ * X-Internal-Key로 인증하며 Swagger에는 숨긴다.
  */
 @Hidden
 @RestController

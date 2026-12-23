@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.OrderPolicy;
@@ -39,7 +40,7 @@ class OrderAutoConfirmOrdersUseCaseTest {
     OrderAutoConfirmOrdersUseCase useCase;
 
     private static final Long ORDER_ID = 500L;
-    private static final LocalDateTime PAID_AT = LocalDateTime.of(2026, 10, 1, 10, 0);
+    private static final LocalDateTime DELIVERED_AT = LocalDateTime.of(2026, 10, 1, 10, 0);
 
     @BeforeEach
     void setUp() {
@@ -48,17 +49,18 @@ class OrderAutoConfirmOrdersUseCaseTest {
                 new OrderConfirmSupport(eventPublisher));
     }
 
-    /** PAID_AT에 결제 완료된 주문 */
-    private Order paidOrder() {
-        Order order = Order.create(3L, List.of(
-                new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), PAID_AT.minusMinutes(1), 15);
+    /** DELIVERED_AT에 배송 완료된 PAID 주문 (결제는 이틀 전) */
+    private Order deliveredOrder() {
+        Order order = OrderFixtures.order(3L, List.of(
+                new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), DELIVERED_AT.minusDays(2).minusMinutes(1), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
-        order.pay(PAID_AT);
+        OrderFixtures.pay(order, DELIVERED_AT.minusDays(2));
+        order.markDelivered(DELIVERED_AT);
         return order;
     }
 
     @Test
-    @DisplayName("findTargetIds: 지금 - 7일 이전에 결제된 PAID 주문을 afterId 다음부터 limit건 조회한다")
+    @DisplayName("findTargetIds: 지금 - 7일 이전에 배송 완료된 PAID 주문을 afterId 다음부터 limit건 조회한다")
     void findTargetIds() {
         LocalDateTime now = LocalDateTime.of(2026, 10, 15, 10, 0);
         given(orderRepository.findAutoConfirmTargetIds(eq(OrderStatus.PAID), eq(now.minusDays(7)), eq(300L),
@@ -69,10 +71,10 @@ class OrderAutoConfirmOrdersUseCaseTest {
     }
 
     @Test
-    @DisplayName("autoConfirm: 결제 후 7일이 지난 PAID 주문이면 CONFIRMED·AUTO로 확정하고 AUTO 유형으로 이벤트를 발행한다")
+    @DisplayName("autoConfirm: 배송 완료 후 7일이 지난 PAID 주문이면 CONFIRMED·AUTO로 확정하고 AUTO 유형으로 이벤트를 발행한다")
     void autoConfirm() {
-        Order order = paidOrder();
-        LocalDateTime now = PAID_AT.plusDays(7);
+        Order order = deliveredOrder();
+        LocalDateTime now = DELIVERED_AT.plusDays(7);
         given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
 
         boolean result = useCase.autoConfirm(ORDER_ID, now);
@@ -91,11 +93,11 @@ class OrderAutoConfirmOrdersUseCaseTest {
     @Test
     @DisplayName("autoConfirm: 조회 후 반품 요청이 먼저 들어와 RETURN_REQUESTED면 건너뛰고 이벤트를 발행하지 않는다")
     void autoConfirm_returnRequested() {
-        Order order = paidOrder();
-        order.requestReturn(ReturnReasonCode.DEFECTIVE, null, PAID_AT.plusDays(1));   // 배송지 없는 주문은 PAID면 요청 가능
+        Order order = deliveredOrder();
+        order.requestReturn(ReturnReasonCode.DEFECTIVE, null, DELIVERED_AT.plusDays(1));
         given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
 
-        assertThat(useCase.autoConfirm(ORDER_ID, PAID_AT.plusDays(8))).isFalse();
+        assertThat(useCase.autoConfirm(ORDER_ID, DELIVERED_AT.plusDays(8))).isFalse();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
         verifyNoInteractions(eventPublisher);
     }
@@ -103,11 +105,11 @@ class OrderAutoConfirmOrdersUseCaseTest {
     @Test
     @DisplayName("autoConfirm: 조회 후 구매자가 먼저 수동 확정했으면 건너뛰고 이벤트를 다시 발행하지 않는다")
     void autoConfirm_alreadyConfirmed() {
-        Order order = paidOrder();
-        order.confirm(ConfirmType.MANUAL, PAID_AT.plusDays(3));
+        Order order = deliveredOrder();
+        order.confirm(ConfirmType.MANUAL, DELIVERED_AT.plusDays(3));
         given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
 
-        assertThat(useCase.autoConfirm(ORDER_ID, PAID_AT.plusDays(8))).isFalse();
+        assertThat(useCase.autoConfirm(ORDER_ID, DELIVERED_AT.plusDays(8))).isFalse();
         assertThat(order.getConfirmType()).isEqualTo(ConfirmType.MANUAL);
         verifyNoInteractions(eventPublisher);
     }
@@ -115,10 +117,10 @@ class OrderAutoConfirmOrdersUseCaseTest {
     @Test
     @DisplayName("autoConfirm: 아직 7일이 지나지 않았으면 건너뛴다")
     void autoConfirm_notYet() {
-        Order order = paidOrder();
+        Order order = deliveredOrder();
         given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
 
-        assertThat(useCase.autoConfirm(ORDER_ID, PAID_AT.plusDays(7).minusSeconds(1))).isFalse();
+        assertThat(useCase.autoConfirm(ORDER_ID, DELIVERED_AT.plusDays(7).minusSeconds(1))).isFalse();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         verifyNoInteractions(eventPublisher);
     }
@@ -128,7 +130,7 @@ class OrderAutoConfirmOrdersUseCaseTest {
     void autoConfirm_notFound() {
         given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.empty());
 
-        assertThat(useCase.autoConfirm(ORDER_ID, PAID_AT.plusDays(8))).isFalse();
+        assertThat(useCase.autoConfirm(ORDER_ID, DELIVERED_AT.plusDays(8))).isFalse();
         verifyNoInteractions(eventPublisher);
     }
 }

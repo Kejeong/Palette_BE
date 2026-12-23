@@ -3,9 +3,6 @@ package com.backend.boundedContext.order.app;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/**
- * 장바구니 전체 선택·해제
- */
 @Component
 @RequiredArgsConstructor
 public class OrderSelectAllCartItemsUseCase {

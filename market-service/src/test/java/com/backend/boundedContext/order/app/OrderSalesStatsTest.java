@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.Cart;
@@ -127,7 +128,7 @@ class OrderSalesStatsTest {
     /** paidAt에 결제한 주문. status가 있으면 결제 뒤 상태만 바꾼다 (취소·반품 흐름의 다른 조건 없이 집계만 본다) */
     private void paid(long productId, int quantity, LocalDateTime paidAt, OrderStatus status) {
         save(productId, quantity, paidAt.minusMinutes(1), order -> {   // 결제 가능 시간 안에 결제한다
-            order.pay(paidAt);
+            OrderFixtures.pay(order, paidAt);
             if (status != null) ReflectionTestUtils.setField(order, "status", status);
         });
     }
@@ -137,7 +138,7 @@ class OrderSalesStatsTest {
     }
 
     private void save(long productId, int quantity, LocalDateTime createdAt, Consumer<Order> change) {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(null, productId, productId * 10, 7L, "판매량 상품", "기본", "팔레트샵", 10_000L, quantity)
         ), createdAt, 30);
         change.accept(order);

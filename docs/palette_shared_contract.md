@@ -75,15 +75,15 @@ X-Internal-Key: <INTERNAL_API_KEY 값>
 | 장바구니 담기·주문 생성 시 본인 상품 검사 | order | `MemberApi.findSellerByMemberId(buyerId)` → 상품의 `sellerId`와 비교 | 동기 조회 |
 | 주문 생성 | order | 장바구니 잠금 → (같은 `Idempotency-Key`의 주문이 있으면 그 주문을 반환하고 끝, 취소된 주문이면 409) → `ProductApi.getOptions` → `MemberApi.getSellers`(판매자명 스냅샷) → 주문·주문 항목 저장 → `ProductApi.deductStock`. 응답에 주문 상태(`status`: 새 주문 CREATED, 같은 키 재요청은 그 주문의 지금 상태)를 담는다 | 동기, 같은 Tx |
 | 결제 | order | 판매 가능·만료·예약 쿠폰 확인 → 주문 PAYING(멱등키·시작 시각) 커밋 → `PaymentApi.pay(command)`(HTTP): 배송비는 구매자 지갑 → 플랫폼 지갑(SHIPPING_FEE), 나머지는 홀딩(PAYMENT), 장바구니 쿠폰 지원금은 플랫폼 지갑 → 홀딩(COUPON_SUBSIDY) → 주문을 다시 잠가 아직 PAYING이고 같은 키일 때만 결과 반영(PAID: 쿠폰 사용 처리·장바구니 삭제·`OrderPaidEvent` / FAILED_*: PAYMENT_FAILED). 결과를 모르면 PAYING으로 두고 재확인 스케줄러가 같은 키로 `pay`를 다시 불러 정리 (9.1) | 동기 HTTP, Tx 2개 |
-| 결제 후 배송 생성 | order | 결제 성공 + 배송지가 있는 주문이면 `OrderPaidEvent` → (커밋 뒤 Kafka `order.events`) delivery가 배송(READY) 생성, 알림이 구매자에게 주문 완료 알림 | 이벤트, 별도 Tx (주문 PAID 반영과 같은 트랜잭션에서 outbox에 저장) |
+| 결제 후 배송 생성 | order | 결제 성공이면 `OrderPaidEvent` → (커밋 뒤 Kafka `order.events`) delivery가 배송(READY) 생성, 알림이 구매자에게 주문 완료 알림 | 이벤트, 별도 Tx (주문 PAID 반영과 같은 트랜잭션에서 outbox에 저장) |
 | 배송 시작 | delivery | 물류 담당 송장 등록 → 배송 SHIPPED → `DeliveryShippedEvent` → (Kafka `delivery.events`) 알림이 구매자에게 배송 시작 알림 | 이벤트, 별도 Tx (송장 수정은 이벤트 없음) |
 | 배송 완료 | delivery | Delivery Tracker로 배송 완료 확인(또는 관리자 수동 완료 `POST /api/v1/admin/deliveries/{deliveryId}/complete`, 같은 이벤트) → 배송 DELIVERED → `DeliveryCompletedEvent` → (Kafka `delivery.events`) market이 주문 `deliveredAt` 기록, 알림이 구매자에게 배송 완료 알림 | 이벤트, 별도 Tx |
-| 주문 상세의 배송 정보 | order | `DeliveryApi.findByOrderId(orderId)` (배송지 있고 PAID 이후 주문만) | 동기 조회 (조회 실패 시 주문 상세는 200 + `deliveryUnavailable: true`) |
+| 주문 상세의 배송 정보 | order | `DeliveryApi.findByOrderId(orderId)` (PAID 이후 주문만) | 동기 조회 (조회 실패 시 주문 상세는 200 + `deliveryUnavailable: true`) |
 | 주문 상세의 항목 이미지 | order | `ProductApi.getOptions(optionIds)` → 항목별 상품의 현재 대표 이미지(`items[].thumbnailUrl`, 판매 중지·삭제 상품 포함) (TRSS-242) | 동기 조회 (같은 서비스 DB, 주문 조회와 같은 읽기 전용 트랜잭션. 조회 실패 시 주문 상세도 실패) |
 | 주문 취소·15분 만료 | order | `ProductApi.lockProductsForOrderChange(productIds)` → 주문 잠금·상태 다시 확인 → 주문 CANCELED → `ProductApi.restoreStock(ORDER_RESTORE)` | 동기, 같은 Tx |
 | 반품 승인 | order | 주문 RETURNED → 복원 선택 항목만 `ProductApi.restoreStock(RETURN_RESTORE)` → `OrderReturnedEvent` → (커밋 뒤 Kafka `order.events`) | 동기, 같은 Tx + 이벤트 (재고 복원과 outbox 저장이 승인과 같은 트랜잭션) |
 | 반품 환불 | payment | `OrderReturnedEvent` 수신(Kafka `order.events`). 반품 사유(`returnReasonCode`)로 나눈다. 상품불량·기타·사유 없음: 홀딩 → 구매자 지갑(결제 금액 전액, REFUND), 플랫폼 지갑에서 처음 배송비를 내놓음(SHIPPING_FEE_REFUND). 단순변심: 회수 택배비 결제 대기(`PICKUP_FEE_REQUIRED`) → 구매자가 반품 회수 택배비(2,500원)를 예치금으로 결제(`POST /api/v1/payments/refunds/{orderId}/pickup-fee`, 구매자 지갑 → 플랫폼 지갑, RETURN_PICKUP_FEE_PAYMENT·RETURN_PICKUP_FEE)하면 홀딩 → 구매자 지갑(상품값만, REFUND). 두 경우 모두 장바구니 쿠폰 지원금은 홀딩 → 플랫폼 지갑(COUPON_SUBSIDY_CANCEL) → 결제 REFUNDED, 홀딩 RELEASED | 이벤트, 별도 Tx (회수 택배비 결제는 구매자 API, 한 Tx) |
-| 구매 확정 (수동·7일 자동·반품 거절 시 즉시, 배송지 있는 주문은 배송 완료 뒤) | order | 주문 CONFIRMED → `OrderConfirmedEvent` | 이벤트 |
+| 구매 확정 (수동·7일 자동·반품 거절 시 즉시, 모두 배송 완료 뒤) | order | 주문 CONFIRMED → `OrderConfirmedEvent` | 이벤트 |
 | 정산 후보 생성 | settlement | `OrderConfirmedEvent` 수신(Kafka `order.events`) → 주문 항목별 후보(READY) | 이벤트 |
 | 월 정산 지급 | settlement | ⓪ 이전에 지급을 시도한 정산서(FAILED·MANUAL_REQUIRED)는 `PaymentApi.findTransfer`로 먼저 확인(잠금 밖, 지급 기록이 있으면 transfer 없이 PAID·금액이 다르면 MANUAL_REQUIRED로 확정, 조회 실패면 그대로 진행) → `MemberApi.getSeller(sellerId)`(잠금 밖) → ① 정산서 잠금·확인 후 PROCESSING 커밋 → ② `PaymentApi.transfer(command)`(트랜잭션 밖) → ③ 결과 기록(PAID / 4xx면 FAILED·MANUAL_REQUIRED / 결과 모름이면 PROCESSING 유지, 재확인 스케줄러가 `findTransfer`로 확정) | 동기(HTTP), 트랜잭션 세 개 |
 | 상품 삭제·관리자 즉시 중지·판매 중지 요청 승인 | product | 상품 잠금 → 상품 DELETED/STOPPED → 심사 중인 중지 요청 CANCELED → `OrderApi.cancelPendingOrders(productIds, PRODUCT_STOPPED)` → (주문이) `ProductApi.restoreStock` | 동기, 같은 Tx |
@@ -606,7 +606,7 @@ public interface CouponApi {
 ```java
 package com.backend.shared.order.event;
 
-/** 결제 완료. 배송지가 있는 주문만 발행한다(새 주문은 생성 요청에서 배송지가 필수라 항상 있다. 배송지 없이 만든 예전 주문만 빠진다). 배송 컨텍스트가 배송(READY)을 만든다. aggregate: ORDER / orderId */
+/** 결제 완료. 배송지는 주문 생성 때 필수라 항상 있다. 배송 컨텍스트가 배송(READY)을 만든다. aggregate: ORDER / orderId */
 public record OrderPaidEvent(Long orderId, String orderNumber, Long buyerId, LocalDateTime paidAt,
                              ShippingAddressDto shippingAddress, List<PaidOrderItemDto> items) implements DomainEvent { }
 
@@ -933,7 +933,7 @@ package com.backend.shared.delivery.out;
 public interface DeliveryApi {
 
     /**
-     * 주문의 배송 건. 아직 없으면(결제 직후·배송지 없는 주문) empty.
+     * 주문의 배송 건. 아직 없으면(결제 직후) empty.
      * HTTP 구현은 응답을 받지 못하면 502 EXTERNAL_SERVICE_ERROR(DomainException)를 던진다. 부르는 쪽이 잡아서 처리한다.
      */
     Optional<DeliveryDto> findByOrderId(Long orderId);
@@ -1057,7 +1057,6 @@ public record DeliveryCompletedEvent(Long deliveryId, Long orderId, Long buyerId
 
 - 두 토픽을 같은 groupId `notification`으로 받는다(`NotificationOrderEventListener`, `NotificationDeliveryEventListener`). 같은 토픽의 다른 이벤트(구매 확정·반품 등)는 `eventType` 헤더로 거르고, 헤더가 없는 메시지는 봉투를 읽어 거른다.
 - 알림은 다른 서비스를 다시 부르지 않고 이벤트 값만으로 알림을 만든다. 배송지·연락처는 쓰지 않는다.
-- 배송지가 없는 주문은 `OrderPaidEvent`가 발행되지 않으므로 주문 완료 알림도 없다.
 - 송장 수정은 이벤트가 없어 알림을 다시 보내지 않는다. 바뀐 송장번호는 주문 상세의 배송 정보로 확인한다.
 - 한 메시지를 한 트랜잭션에서 처리한다. eventId 처리 기록과 알림 저장이 함께 커밋되고, 저장이 실패하면 기록도 롤백되어 다시 처리된다. 1·2·4·8초 간격으로 다시 처리하고(총 5번), 그래도 실패하면 `<토픽>-dlt`로 보낸다.
 - 알림 저장이 실패해도 주문·배송 처리는 되돌리지 않는다(별도 컨슈머, groupId `notification`).
@@ -1127,13 +1126,13 @@ FAQ 챗봇은 `ai-service`(포트 8087, DB 스키마 `ai`)의 `faq`·`chat` 컨�
 
 ### 9.3 구매 확정은 배송 완료 뒤에만, 경로 3개 모두 `OrderConfirmedEvent`를 발행한다 (주문)
 
-구매 확정은 배송 완료 뒤에만 할 수 있습니다(배송지 없는 기존 주문은 결제 기준). 배송지 있는 주문이 배송 완료 전이면 409 `ORDER_NOT_DELIVERED`.
+구매 확정은 배송 완료 뒤에만 할 수 있습니다. 배송 완료 전이면 409 `ORDER_NOT_DELIVERED`.
 
 | 경로 | `ConfirmType` |
 | --- | --- |
 | 구매자 수동 확정 (배송 완료 뒤) | `MANUAL` |
-| 배송 완료 후 7일 자동 확정 (배송지 없는 주문은 결제 후 7일, RETURN_REQUESTED 제외) | `AUTO` |
-| 반품 거절 시 배송 완료 후 7일이 이미 지났으면(배송지 없는 주문은 결제 후 7일) 즉시 확정 | `RETURN_REJECTED` |
+| 배송 완료 후 7일 자동 확정 (RETURN_REQUESTED 제외) | `AUTO` |
+| 반품 거절 시 배송 완료 후 7일이 이미 지났으면 즉시 확정 | `RETURN_REJECTED` |
 
 한 경로라도 이벤트를 빠뜨리면 정산 후보가 만들어지지 않아 판매자에게 정산되지 않습니다. 구매 확정(`order.confirm(type)`)과 `OrderConfirmedEvent` 발행(`EventPublisher.publish`)은 주문 컨텍스트의 메서드 하나로 묶고, 세 경로 모두 그 메서드를 호출합니다.
 

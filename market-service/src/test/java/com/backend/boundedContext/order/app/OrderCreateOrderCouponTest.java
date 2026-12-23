@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.coupon.domain.CouponErrorCode;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.domain.CartItem;
@@ -62,8 +63,9 @@ class OrderCreateOrderCouponTest {
     @Mock OrderCouponPort orderCouponPort;
 
     private OrderCreateOrderUseCase useCase(boolean couponEnabled) {
-        return new OrderCreateOrderUseCase(orderSupport, orderRepository, new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000), productApi,
-                memberApi, new OrderCouponPolicy(couponEnabled), orderCouponPort);
+        OrderPolicy orderPolicy = new OrderPolicy(15, 7, 99, 100, 1, 2500, 30000);
+        return new OrderCreateOrderUseCase(orderSupport, orderRepository, orderPolicy, productApi, memberApi,
+                new OrderPricing(orderPolicy, new OrderCouponPolicy(couponEnabled), orderCouponPort));
     }
 
     /** 옵션 ID = 상품 ID x 10, 판매자는 2번 */
@@ -111,7 +113,7 @@ class OrderCreateOrderCouponTest {
                 .willReturn(30_000L);
         given(orderCouponPort.reserveCartCoupon(eq(BUYER_ID), eq(7L), eq(ORDER_ID), eq(25_000L), any())).willReturn(3_000L);
 
-        assertThatThrownBy(() -> useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 55_000, null,
+        assertThatThrownBy(() -> useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 55_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 productCouponOn(1L, 7L)))
                 .hasFieldOrPropertyWithValue("resultCode", "409-PRICE_CHANGED")
                 .hasFieldOrPropertyWithValue("data", new PriceChangedResponse(22_000));   // 쿠폰 할인 후 실제 결제 금액
@@ -126,7 +128,7 @@ class OrderCreateOrderCouponTest {
                 .willReturn(30_000L);
         given(orderCouponPort.reserveCartCoupon(eq(BUYER_ID), eq(7L), eq(ORDER_ID), eq(25_000L), any())).willReturn(3_000L);
 
-        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 22_000, null,
+        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 22_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 productCouponOn(1L, 7L));
 
         assertThat(response.totalPrice()).isEqualTo(55_000);
@@ -149,7 +151,7 @@ class OrderCreateOrderCouponTest {
     void noCoupon() {
         givenCartAndOptions();
 
-        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 55_000, null,
+        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 55_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
 
         assertThat(response.shippingFee()).isZero();   // 55,000원 ≥ 30,000원
@@ -163,7 +165,7 @@ class OrderCreateOrderCouponTest {
         givenCartAndOptions();
         given(orderCouponPort.reserveProductCoupon(any(), any(), any(), any(), any(), anyLong(), any())).willReturn(26_000L);
 
-        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 29_000, null,
+        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 29_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 productCouponOn(1L, null));
 
         assertThat(response.productDiscountAmount()).isEqualTo(26_000);
@@ -180,7 +182,7 @@ class OrderCreateOrderCouponTest {
         given(orderCouponPort.reserveProductCoupon(any(), any(), any(), any(), any(), anyLong(), any()))
                 .willThrow(new DomainException(CouponErrorCode.COUPON_SOLD_OUT));
 
-        assertThatThrownBy(() -> useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 55_000, null,
+        assertThatThrownBy(() -> useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 55_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 productCouponOn(1L, 7L)))
                 .extracting("resultCode").isEqualTo("409-COUPON_SOLD_OUT");
         verify(orderCouponPort, never()).reserveCartCoupon(any(), any(), any(), anyLong(), any());
@@ -191,7 +193,7 @@ class OrderCreateOrderCouponTest {
     void disabledWithCoupon() {
         given(orderSupport.getCartForUpdate(BUYER_ID)).willReturn(Cart.create(BUYER_ID));
 
-        assertThatThrownBy(() -> useCase(false).create(BUYER_ID, null, List.of(1L), 40_000, null,
+        assertThatThrownBy(() -> useCase(false).create(BUYER_ID, null, List.of(1L), 40_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 new OrderCouponSelection(List.of(), 7L)))
                 .isInstanceOf(DomainException.class)
                 .extracting("resultCode").isEqualTo("409-ORDER_COUPON_NOT_AVAILABLE");
@@ -204,13 +206,13 @@ class OrderCreateOrderCouponTest {
     void disabledRetryReturnsExistingOrder() {
         String key = "order-key-1";
         given(orderSupport.getCartForUpdate(BUYER_ID)).willReturn(Cart.create(BUYER_ID));
-        Order existing = Order.create(BUYER_ID, key, List.of(
+        Order existing = OrderFixtures.order(BUYER_ID, key, List.of(
                         new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 40_000, 1)),
                 LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(existing, "id", ORDER_ID);
         given(orderRepository.findByBuyerIdAndIdempotencyKey(BUYER_ID, key)).willReturn(Optional.of(existing));
 
-        OrderCreateResponse response = useCase(false).create(BUYER_ID, key, List.of(1L), 40_000, null,
+        OrderCreateResponse response = useCase(false).create(BUYER_ID, key, List.of(1L), 40_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 new OrderCouponSelection(List.of(), 7L));
 
         assertThat(response.orderId()).isEqualTo(ORDER_ID);
@@ -230,7 +232,7 @@ class OrderCreateOrderCouponTest {
                 new SellerDto(SELLER_ID, 20L, "테스트상점", SellerStatus.APPROVED)));
         given(orderRepository.save(any(Order.class))).willAnswer(invocation -> invocation.getArgument(0));
 
-        OrderCreateResponse response = useCase(false).create(BUYER_ID, null, List.of(1L), 10_000, null);
+        OrderCreateResponse response = useCase(false).create(BUYER_ID, null, List.of(1L), 10_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST);
 
         assertThat(response.totalPrice()).isEqualTo(10_000);
         assertThat(response.shippingFee()).isEqualTo(2_500);
@@ -273,7 +275,7 @@ class OrderCreateOrderCouponTest {
         given(orderCouponPort.reserveProductCoupon(eq(BUYER_ID), eq(CODE), eq(ORDER_ID), eq(1L), eq(10L), eq(20_000L), any()))
                 .willReturn(3_000L);
 
-        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 29_000, null,
+        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 29_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 productCouponOn(1L, null));
 
         assertThat(response.shippingFee()).isEqualTo(2_500);
@@ -286,7 +288,7 @@ class OrderCreateOrderCouponTest {
         givenTwoItems(20_000, 12_000);
         given(orderCouponPort.reserveProductCoupon(any(), any(), any(), any(), any(), anyLong(), any())).willReturn(3_000L);
 
-        assertThatThrownBy(() -> useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 31_500, null,
+        assertThatThrownBy(() -> useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 31_500, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 productCouponOn(1L, null)))
                 .hasFieldOrPropertyWithValue("resultCode", "409-PRICE_CHANGED")
                 .hasFieldOrPropertyWithValue("data", new PriceChangedResponse(29_000));
@@ -298,7 +300,7 @@ class OrderCreateOrderCouponTest {
         givenTwoItems(20_000, 15_000);
         given(orderCouponPort.reserveCartCoupon(eq(BUYER_ID), eq(7L), eq(ORDER_ID), eq(35_000L), any())).willReturn(5_000L);
 
-        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 30_000, null,
+        OrderCreateResponse response = useCase(true).create(BUYER_ID, null, List.of(1L, 2L), 30_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 new OrderCouponSelection(List.of(), 7L));
 
         assertThat(response.cartCouponDiscountAmount()).isEqualTo(5_000);

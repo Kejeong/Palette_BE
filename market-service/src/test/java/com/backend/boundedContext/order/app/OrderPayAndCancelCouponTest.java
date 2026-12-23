@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.coupon.domain.CouponErrorCode;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.domain.Order;
@@ -63,7 +64,7 @@ class OrderPayAndCancelCouponTest {
 
     /** 옵션 100, 20,000원 x 2 = 40,000원. 상품 쿠폰 10,000원 → 30,000원이라 배송비 0, 장바구니 쿠폰 3,000원 → 결제 27,000원 */
     private Order discountedOrder() {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 20_000, 2)), LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         ReflectionTestUtils.setField(order.getItems().getFirst(), "id", 1001L);
@@ -109,7 +110,7 @@ class OrderPayAndCancelCouponTest {
     @Test
     @DisplayName("결제: 상품 쿠폰 할인 후 30,000원 미만이면 배송비를 결제 금액에 포함하고 PayCommand.shippingFee로도 보낸다")
     void payWithShippingFee() {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 20_000, 2)), LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         ReflectionTestUtils.setField(order.getItems().getFirst(), "id", 1001L);
@@ -160,7 +161,7 @@ class OrderPayAndCancelCouponTest {
     @DisplayName("결제 전 취소: 이미 결제된 주문이면 409-ORDER_NOT_CANCELABLE이고 쿠폰을 해제하지 않는다")
     void cancelPaidOrderKeepsCoupons() {
         Order order = discountedOrder();
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
 
         assertThatThrownBy(() -> new OrderCancelSupport(productApi, orderCouponPort)
                 .cancel(order, OrderCancelType.USER, "단순 변심", LocalDateTime.now()))

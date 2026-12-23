@@ -17,11 +17,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 장바구니 항목들의 현재 가격 정보 (OrderApi)
- *
- * <p>쿠폰 컨텍스트가 상품 쿠폰 코드를 검증할 때 대상 항목과 예상 할인액을 계산하려고 쓴다.
- * 장바구니 조회와 같은 기준으로 현재 가격을 주고, 판매할 수 없는 항목(판매 중지, 삭제된 옵션)은 saleable = false, 단가 0원이다.
- * 보낸 순서대로 주고 중복 ID는 한 번만 준다. 내 장바구니 항목이 아니면 404-CART_ITEM_NOT_FOUND.
+ * 고른 장바구니 항목의 현재 가격 정보. 상품 쿠폰 코드를 확인할 때 쓴다.
+ * 보낸 순서대로 돌려주고 중복된 ID는 한 번만 담는다. 판매할 수 없는 항목은 단가가 0원이다.
  */
 @Component
 @RequiredArgsConstructor

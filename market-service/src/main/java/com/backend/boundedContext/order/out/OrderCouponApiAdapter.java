@@ -6,9 +6,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
-/**
- * {@link OrderCouponPort} 구현. 같은 앱(market-service)의 쿠폰 컨텍스트를 {@link CouponApi}로 부른다
- */
 @Component
 @RequiredArgsConstructor
 public class OrderCouponApiAdapter implements OrderCouponPort {

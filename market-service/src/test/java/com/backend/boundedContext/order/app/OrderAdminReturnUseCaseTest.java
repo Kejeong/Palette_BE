@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.OrderPolicy;
@@ -77,7 +78,7 @@ class OrderAdminReturnUseCaseTest {
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         ReflectionTestUtils.setField(order.getItems().get(0), "id", ITEM_1);
         ReflectionTestUtils.setField(order.getItems().get(1), "id", ITEM_2);
-        order.pay(deliveredAt.minusDays(1));
+        OrderFixtures.pay(order, deliveredAt.minusDays(1));
         order.markDelivered(deliveredAt);
         order.requestReturn(ReturnReasonCode.DEFECTIVE, "깨짐", deliveredAt.plusHours(1));
         return order;
@@ -92,7 +93,7 @@ class OrderAdminReturnUseCaseTest {
 
         @BeforeEach
         void setUp() {
-            useCase = new OrderApproveReturnUseCase(orderRepository, productApi, eventPublisher);
+            useCase = new OrderApproveReturnUseCase(new OrderLocker(orderRepository, productApi), productApi, eventPublisher);
             order = returnRequestedOrder(LocalDateTime.now().minusDays(2));
             given(orderRepository.findProductIdsByOrderId(ORDER_ID)).willReturn(List.of(10L, 11L));
             given(orderRepository.findByIdForUpdate(ORDER_ID)).willReturn(Optional.of(order));
@@ -114,7 +115,7 @@ class OrderAdminReturnUseCaseTest {
             ArgumentCaptor<DomainEvent> event = ArgumentCaptor.forClass(DomainEvent.class);
             inOrder.verify(eventPublisher).publish(event.capture());
 
-            assertThat(event.getValue()).isEqualTo(new OrderReturnedEvent(ORDER_ID, BUYER_ID, 27_500, order.getReturnedAt(),
+            assertThat(event.getValue()).isEqualTo(new OrderReturnedEvent(ORDER_ID, BUYER_ID, 27_500, order.getOrderReturn().getReturnedAt(),
                     ReturnReasonCode.DEFECTIVE));
             assertThat(order.getPayAmount()).isEqualTo(27_500);   // 상품 25,000 + 배송비 2,500
         }

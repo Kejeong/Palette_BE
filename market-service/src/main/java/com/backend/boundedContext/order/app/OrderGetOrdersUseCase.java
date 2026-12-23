@@ -29,13 +29,9 @@ import static com.backend.boundedContext.order.out.OrderSpecifications.orderedFr
 import static com.backend.boundedContext.order.out.OrderSpecifications.orderedTo;
 import static com.backend.boundedContext.order.out.OrderSpecifications.statusIn;
 
-/**
- * 내 주문 목록
- */
 @Component
 @RequiredArgsConstructor
 public class OrderGetOrdersUseCase {
-    // 주문일 최신순
     private static final Sort LATEST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final OrderRepository orderRepository;
@@ -59,14 +55,13 @@ public class OrderGetOrdersUseCase {
         return PageResponse.from(orders, order -> toSummary(order, now, thumbnails));
     }
 
-    // 조회기간 검증
     private void validatePeriod(LocalDate from, LocalDate to) {
         if (from != null && to != null && from.isAfter(to)) {
             throw new DomainException(OrderErrorCode.ORDER_PERIOD_INVALID);
         }
     }
 
-    // 대표 상품 옵션 ID → 현재 대표 이미지 URL
+    /** 대표 항목의 현재 대표 이미지 */
     private Map<Long, String> getThumbnailUrls(List<Order> orders) {
         List<Long> optionIds = orders.stream()
                 .map(order -> representative(order).getOptionId())
@@ -83,7 +78,7 @@ public class OrderGetOrdersUseCase {
         return thumbnails;
     }
 
-    // 대표 항목: 첫 번째 주문 항목
+    /** 목록에는 첫 번째 항목을 대표로 보여 준다. */
     private OrderItem representative(Order order) {
         return order.getItems().get(0);
     }
@@ -96,7 +91,7 @@ public class OrderGetOrdersUseCase {
                 order.getId(),
                 order.getOrderNumber(),
                 order.getStatus(),
-                order.getPayAmount(),   // 쿠폰 할인 후, 배송비 포함 결제 금액 (기존 필드 호환, payAmount와 같다)
+                order.getPayAmount(),   // totalPrice 자리. 기존 화면 호환을 위해 결제 금액을 넣는다
                 first.getProductName(),
                 thumbnails.get(first.getOptionId()),
                 items.size(),

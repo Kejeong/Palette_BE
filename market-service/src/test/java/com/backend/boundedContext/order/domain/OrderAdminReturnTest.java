@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.domain;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.shared.order.dto.ReturnReasonCode;
 import com.backend.global.exception.DomainException;
 import com.backend.shared.order.dto.OrderStatus;
@@ -41,7 +42,7 @@ class OrderAdminReturnTest {
         order.approveReturn(List.of(decision(ITEM_1, true), decision(ITEM_2, false)), DECIDED_AT);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURNED);
-        assertThat(order.getReturnedAt()).isEqualTo(DECIDED_AT);
+        assertThat(order.getOrderReturn().getReturnedAt()).isEqualTo(DECIDED_AT);
         assertThat(order.getItems()).extracting(OrderItem::getId, OrderItem::getRestoreStock)
                 .containsExactly(tuple(ITEM_1, true), tuple(ITEM_2, false));
         assertThat(order.getStatusHistories()).hasSize(historiesBefore + 1);
@@ -131,11 +132,11 @@ class OrderAdminReturnTest {
         order.rejectReturn("사용 흔적이 있어 반품할 수 없습니다", DECIDED_AT);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
-        assertThat(order.getReturnRejectedAt()).isEqualTo(DECIDED_AT);
-        assertThat(order.getReturnRejectReason()).isEqualTo("사용 흔적이 있어 반품할 수 없습니다");
-        assertThat(order.getReturnRequestedAt()).isEqualTo(REQUESTED_AT);
-        assertThat(order.getReturnReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);
-        assertThat(order.getReturnedAt()).isNull();
+        assertThat(order.getOrderReturn().getRejectedAt()).isEqualTo(DECIDED_AT);
+        assertThat(order.getOrderReturn().getRejectReason()).isEqualTo("사용 흔적이 있어 반품할 수 없습니다");
+        assertThat(order.getOrderReturn().getRequestedAt()).isEqualTo(REQUESTED_AT);
+        assertThat(order.getOrderReturn().getReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);
+        assertThat(order.getOrderReturn().getReturnedAt()).isNull();
         OrderStatusHistory last = order.getStatusHistories().getLast();
         assertThat(last.getFromStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
         assertThat(last.getToStatus()).isEqualTo(OrderStatus.PAID);
@@ -153,18 +154,6 @@ class OrderAdminReturnTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문은 거절 후 결제 + 7일이 기준이다")
-    void reject_noShippingAddress_basePaidAt() {
-        Order order = Order.create(1L, List.of(spec(10L), spec(11L)), NOW, 15);
-        order.pay(PAID_AT);
-        order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, null, PAID_AT.plusDays(1));
-        order.rejectReturn("오배송 아님", PAID_AT.plusDays(2));
-
-        assertThat(order.isAutoConfirmable(PAID_AT.plusDays(7).minusSeconds(1), 7)).isFalse();
-        assertThat(order.isAutoConfirmable(PAID_AT.plusDays(7), 7)).isTrue();
-    }
-
-    @Test
     @DisplayName("거절: 반품 요청 중이 아니면(PAID·이미 승인·이미 거절) 409 ORDER_STATE_INVALID")
     void reject_notRequested() {
         Order paid = deliveredOrder();
@@ -178,7 +167,7 @@ class OrderAdminReturnTest {
         Order rejected = returnRequestedOrder();
         rejected.rejectReturn("첫 사유", DECIDED_AT);
         assertFails(() -> rejected.rejectReturn("두 번째 사유", DECIDED_AT.plusHours(1)), "409-ORDER_STATE_INVALID");
-        assertThat(rejected.getReturnRejectReason()).isEqualTo("첫 사유");
+        assertThat(rejected.getOrderReturn().getRejectReason()).isEqualTo("첫 사유");
     }
 
     @ParameterizedTest
@@ -190,7 +179,7 @@ class OrderAdminReturnTest {
 
         assertThatThrownBy(() -> order.rejectReturn(reason, DECIDED_AT)).isInstanceOf(IllegalArgumentException.class);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-        assertThat(order.getReturnRejectedAt()).isNull();
+        assertThat(order.getOrderReturn().getRejectedAt()).isNull();
     }
 
     // ---------- 준비 ----------
@@ -200,7 +189,7 @@ class OrderAdminReturnTest {
                 ShippingAddress.of("김수령", "01012345678", "06236", "서울 강남구 테헤란로 1", "101호", null), NOW, 15);
         ReflectionTestUtils.setField(order.getItems().get(0), "id", ITEM_1);   // 저장 전이라 항목 id를 붙인다
         ReflectionTestUtils.setField(order.getItems().get(1), "id", ITEM_2);
-        order.pay(PAID_AT);
+        OrderFixtures.pay(order, PAID_AT);
         order.markDelivered(DELIVERED_AT);
         return order;
     }
@@ -225,7 +214,7 @@ class OrderAdminReturnTest {
 
     private static void assertUnchanged(Order order) {
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-        assertThat(order.getReturnedAt()).isNull();
+        assertThat(order.getOrderReturn().getReturnedAt()).isNull();
         assertThat(order.getItems()).extracting(OrderItem::getRestoreStock).containsOnlyNulls();
     }
 
@@ -246,11 +235,11 @@ class OrderAdminReturnTest {
         assertThat(order.isRefundPending()).isTrue();
 
         assertThat(order.markRefunded(DECIDED_AT.plusMinutes(1))).isTrue();
-        assertThat(order.getRefundedAt()).isEqualTo(DECIDED_AT.plusMinutes(1));
+        assertThat(order.getOrderReturn().getRefundedAt()).isEqualTo(DECIDED_AT.plusMinutes(1));
         assertThat(order.isRefundPending()).isFalse();
 
         assertThat(order.markRefunded(DECIDED_AT.plusMinutes(5))).isFalse();
-        assertThat(order.getRefundedAt()).isEqualTo(DECIDED_AT.plusMinutes(1));
+        assertThat(order.getOrderReturn().getRefundedAt()).isEqualTo(DECIDED_AT.plusMinutes(1));
     }
 
     @Test
@@ -259,7 +248,7 @@ class OrderAdminReturnTest {
         Order order = returnRequestedOrder();
 
         assertThat(order.markRefunded(DECIDED_AT)).isFalse();
-        assertThat(order.getRefundedAt()).isNull();
+        assertThat(order.getOrderReturn().getRefundedAt()).isNull();
         assertThat(order.isRefundPending()).isFalse();
     }
 
@@ -272,7 +261,7 @@ class OrderAdminReturnTest {
         order.approveReturn(List.of(decision(ITEM_1, true), decision(ITEM_2, false)), DECIDED_AT);
         assertThat(order.markRefundAlerted(DECIDED_AT.plusHours(1))).isTrue();
         assertThat(order.markRefundAlerted(DECIDED_AT.plusHours(2))).isFalse();
-        assertThat(order.getRefundAlertedAt()).isEqualTo(DECIDED_AT.plusHours(1));
+        assertThat(order.getOrderReturn().getRefundAlertedAt()).isEqualTo(DECIDED_AT.plusHours(1));
 
         Order refunded = returnRequestedOrder();
         refunded.approveReturn(List.of(decision(ITEM_1, true), decision(ITEM_2, false)), DECIDED_AT);

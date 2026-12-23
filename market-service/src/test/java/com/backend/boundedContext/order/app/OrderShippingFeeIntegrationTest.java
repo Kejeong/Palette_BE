@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Cart;
 import com.backend.boundedContext.order.in.dto.OrderCreateResponse;
 import com.backend.boundedContext.order.in.dto.ShippingAddressRequest;
@@ -127,7 +128,7 @@ class OrderShippingFeeIntegrationTest {
     void atThreshold_freeShipping() {
         Long cartItemId = givenCartItem(30_000);
 
-        OrderCreateResponse response = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 30_000, null,
+        OrderCreateResponse response = orderFacade.createOrder(buyerId, null, List.of(cartItemId), 30_000, OrderFixtures.SHIPPING_ADDRESS_REQUEST,
                 OrderCouponSelection.NONE);
         orderIds.add(response.orderId());
 

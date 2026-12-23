@@ -22,8 +22,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * 장바구니 조회
- * 가격·재고를 보장하지 않고, 조회할 때마다 옵션의 현재 정보로 주문 가능 여부와 예상 금액을 다시 계산한다.
+ * 장바구니 조회.
+ * 담을 때의 가격과 재고를 보장하지 않고, 조회할 때마다 현재 정보로 다시 계산한다.
  */
 @Component
 @RequiredArgsConstructor
@@ -43,17 +43,13 @@ public class OrderGetCartUseCase {
 
         List<CartItem> items = cart.get().getItems();
 
-        // 옵션 정보는 한 번에 조회
         List<Long> optionIds = items.stream().map(CartItem::getOptionId).distinct().toList();
 
-        // 상품 옵션 목록 조회
         Map<Long, OptionSnapshotDto> options = productApi.getOptions(optionIds).stream()
                 .collect(Collectors.toMap(OptionSnapshotDto::optionId, Function.identity()));
 
-        // 결제 대기 주문에 들어 있는 옵션조회
         Set<Long> pendingOptionIds = orderSupport.findOptionIdsInPendingOrders(memberId, optionIds);
 
-        // 판매자 상호명은 한 번에 조회
         Map<Long, String> sellerNames = getSellerNames(options.values());
 
         List<CartItemResponse> itemResponses = items.stream()
@@ -67,7 +63,7 @@ public class OrderGetCartUseCase {
         return summarize(itemResponses);
     }
 
-    // 장바구니는 화면 표시용이라 판매자 정보가 없어도 실패시키지 않고 상호명만 비운다 (주문 생성에서 검증)
+    /** 화면 표시용이라 판매자 정보가 없어도 상호명만 비운다. 주문을 만들 때는 오류로 처리한다. */
     private Map<Long, String> getSellerNames(Collection<OptionSnapshotDto> options) {
         List<Long> sellerIds = options.stream().map(OptionSnapshotDto::sellerId).distinct().toList();
         if (sellerIds.isEmpty()) {
@@ -80,7 +76,6 @@ public class OrderGetCartUseCase {
 
     private CartItemResponse toResponse(CartItem item, OptionSnapshotDto option, String sellerName,
                                         boolean inPendingOrder) {
-        // 주문불가 사유
         UnorderableReason reason = UnorderableReason.resolve(option, item.getQuantity(), inPendingOrder);
         long price = option == null ? 0 : option.price();
 
@@ -103,7 +98,6 @@ public class OrderGetCartUseCase {
         );
     }
 
-    // 장바구니 요약
     private CartResponse summarize(List<CartItemResponse> items) {
         List<CartItemResponse> selected = items.stream().filter(CartItemResponse::selected).toList();
 
@@ -114,7 +108,7 @@ public class OrderGetCartUseCase {
 
         boolean orderable = !selected.isEmpty() && selected.stream().allMatch(CartItemResponse::orderable);
 
-        // 배송비는 주문 생성과 같은 규칙(OrderPolicy)으로 계산한다. 담을 항목이 없으면 배송비·남은 금액을 보여 주지 않는다(0)
+        // 주문할 수 있는 항목을 고르지 않았으면 배송비와 남은 금액을 0으로 보여 준다
         boolean hasOrderableSelection = selected.stream().anyMatch(CartItemResponse::orderable);
         long shippingFee = hasOrderableSelection ? orderPolicy.shippingFeeFor(expectedTotalPrice) : 0;
         long remainingForFreeShipping = hasOrderableSelection ? orderPolicy.remainingForFreeShipping(expectedTotalPrice) : 0;

@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItem;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
@@ -57,7 +58,8 @@ class OrderFindConfirmedOrderItemTest {
     @DisplayName("본인의 구매 확정 주문 항목이면 항목·상품·옵션 ID, 주문 시점 옵션명, 확정 시각을 돌려준다")
     void confirmed() {
         Order order = save(BUYER_ID, o -> {
-            o.pay(NOW);
+            OrderFixtures.pay(o, NOW);
+            o.markDelivered(NOW);
             o.confirm(ConfirmType.MANUAL, NOW.plusDays(1));
         });
         OrderItem item = order.getItems().get(1);
@@ -78,7 +80,8 @@ class OrderFindConfirmedOrderItemTest {
     @DisplayName("다른 회원의 구매 확정 주문 항목이면 empty")
     void otherBuyer() {
         Order order = save(OTHER_BUYER_ID, o -> {
-            o.pay(NOW);
+            OrderFixtures.pay(o, NOW);
+            o.markDelivered(NOW);
             o.confirm(ConfirmType.MANUAL, NOW);
         });
 
@@ -90,7 +93,7 @@ class OrderFindConfirmedOrderItemTest {
     void notConfirmedYet() {
         Order created = save(BUYER_ID, o -> { });
         Order paymentFailed = save(BUYER_ID, o -> ReflectionTestUtils.setField(o, "status", OrderStatus.PAYMENT_FAILED));
-        Order paid = save(BUYER_ID, o -> o.pay(NOW));
+        Order paid = save(BUYER_ID, o -> OrderFixtures.pay(o, NOW));
 
         for (Order order : List.of(created, paymentFailed, paid)) {
             assertThat(orderApi.findConfirmedOrderItem(BUYER_ID, firstItemId(order))).isEmpty();
@@ -109,11 +112,11 @@ class OrderFindConfirmedOrderItemTest {
     @DisplayName("반품 요청·반품 완료 주문이면 empty")
     void returned() {
         Order returnRequested = save(BUYER_ID, o -> {
-            o.pay(NOW);
+            OrderFixtures.pay(o, NOW);
             ReflectionTestUtils.setField(o, "status", OrderStatus.RETURN_REQUESTED);
         });
         Order returned = save(BUYER_ID, o -> {
-            o.pay(NOW);
+            OrderFixtures.pay(o, NOW);
             ReflectionTestUtils.setField(o, "status", OrderStatus.RETURNED);
         });
 
@@ -126,7 +129,8 @@ class OrderFindConfirmedOrderItemTest {
     @DisplayName("회원 ID나 주문 항목 ID가 null이면 empty")
     void nullArguments() {
         Order order = save(BUYER_ID, o -> {
-            o.pay(NOW);
+            OrderFixtures.pay(o, NOW);
+            o.markDelivered(NOW);
             o.confirm(ConfirmType.MANUAL, NOW);
         });
 
@@ -136,7 +140,7 @@ class OrderFindConfirmedOrderItemTest {
 
     // 항목 2개짜리 주문을 만들어 상태를 바꾼 뒤 DB에 반영하고 영속성 컨텍스트를 비운다 (조회가 DB 쿼리를 타도록)
     private Order save(long buyerId, Consumer<Order> change) {
-        Order order = Order.create(buyerId, List.of(
+        Order order = OrderFixtures.order(buyerId, List.of(
                 new OrderItemSpec(null, 100L, 1_000L, 7L, "티셔츠", "화이트 / M", "팔레트샵", 10_000L, 1),
                 new OrderItemSpec(null, 200L, 2_000L, 7L, "셔츠", "블루 / L", "팔레트샵", 20_000L, 2)
         ), NOW, 30);

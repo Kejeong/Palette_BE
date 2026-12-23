@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.ReturnFilter;
@@ -50,7 +51,7 @@ class OrderGetAdminReturnsUseCaseTest {
     private static final LocalDateTime AT = LocalDateTime.of(2026, 11, 1, 10, 0);
 
     private static Order order(long orderId, long buyerId) {
-        Order order = Order.create(buyerId, List.of(
+        Order order = OrderFixtures.order(buyerId, List.of(
                 new OrderItemSpec(null, 10L, 100L, 2L, "약산성 토너", "300ml", "온결", 12_000, 1)), AT, 15);
         ReflectionTestUtils.setField(order, "id", orderId);
         return order;

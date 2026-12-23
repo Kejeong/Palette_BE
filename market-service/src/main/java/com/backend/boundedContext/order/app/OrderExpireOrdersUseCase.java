@@ -12,9 +12,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * 결제 만료 후 주문 취소
- */
+/** 결제 시간이 지난 주문을 취소한다. */
 @Component
 @RequiredArgsConstructor
 public class OrderExpireOrdersUseCase {
@@ -23,24 +21,17 @@ public class OrderExpireOrdersUseCase {
 
     private final OrderRepository orderRepository;
     private final OrderPolicy orderPolicy;
+    private final OrderLocker orderLocker;
     private final OrderCancelSupport orderCancelSupport;
 
-    // 만료 처리 대상 주문 id 조회
     public List<Long> findTargetIds(LocalDateTime now, Long afterId, int limit) {
         LocalDateTime expiredBefore = now.minusMinutes(orderPolicy.getExpireGraceMinutes());
         return orderRepository.findExpireTargetIds(Order.PAYMENT_PENDING_STATUSES, expiredBefore, afterId, PageRequest.of(0, limit));
     }
 
-    // 주문 한 건 만료 취소
     public boolean expire(Long orderId, LocalDateTime now) {
-        // 상품 -> 주문 잠금
-        List<Long> productIds = orderRepository.findProductIdsByOrderId(orderId);
-        if (productIds.isEmpty()) {
-            return false;
-        }
-        orderCancelSupport.lockProducts(productIds);
-
-        Optional<Order> found = orderRepository.findByIdForUpdate(orderId);
+        // 대상을 조회한 뒤 결제나 취소가 먼저 반영됐을 수 있어, 잠근 뒤 다시 확인한다
+        Optional<Order> found = orderLocker.lockWithProducts(orderId);
         if (found.isEmpty() || !found.get().isExpirable(now, orderPolicy.getExpireGraceMinutes())) {
             return false;
         }

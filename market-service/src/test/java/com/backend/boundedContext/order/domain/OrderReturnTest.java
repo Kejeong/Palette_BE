@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.domain;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.shared.order.dto.ReturnReasonCode;
 import com.backend.global.exception.DomainException;
 import com.backend.shared.order.dto.ConfirmType;
@@ -40,9 +41,9 @@ class OrderReturnTest {
         order.requestReturn(ReturnReasonCode.DEFECTIVE, "포장이 찢어져 왔어요", requestedAt);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-        assertThat(order.getReturnRequestedAt()).isEqualTo(requestedAt);
-        assertThat(order.getReturnReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);
-        assertThat(order.getReturnReason()).isEqualTo("포장이 찢어져 왔어요");
+        assertThat(order.getOrderReturn().getRequestedAt()).isEqualTo(requestedAt);
+        assertThat(order.getOrderReturn().getReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);
+        assertThat(order.getOrderReturn().getReason()).isEqualTo("포장이 찢어져 왔어요");
         assertThat(order.getStatusHistories()).hasSize(historiesBefore + 1);
         OrderStatusHistory last = order.getStatusHistories().get(order.getStatusHistories().size() - 1);
         assertThat(last.getFromStatus()).isEqualTo(OrderStatus.PAID);
@@ -62,25 +63,14 @@ class OrderReturnTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문(배송 흐름 이전 경로)은 PAID면 배송 완료 없이도 요청할 수 있다")
-    void request_noShippingAddress() {
-        Order order = Order.create(1L, List.of(spec()), NOW, 15);
-        order.pay(PAID_AT);
-
-        order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, null, PAID_AT.plusDays(1));
-
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-    }
-
-    @Test
     @DisplayName("OTHER는 상세 사유가 있으면 요청된다")
     void request_other_withReason() {
         Order order = deliveredOrder();
 
         order.requestReturn(ReturnReasonCode.OTHER, "선물용인데 받는 분이 이미 갖고 있어요", DELIVERED_AT.plusDays(1));
 
-        assertThat(order.getReturnReasonCode()).isEqualTo(ReturnReasonCode.OTHER);
-        assertThat(order.getReturnReason()).isEqualTo("선물용인데 받는 분이 이미 갖고 있어요");
+        assertThat(order.getOrderReturn().getReasonCode()).isEqualTo(ReturnReasonCode.OTHER);
+        assertThat(order.getOrderReturn().getReason()).isEqualTo("선물용인데 받는 분이 이미 갖고 있어요");
     }
 
     @ParameterizedTest
@@ -93,7 +83,7 @@ class OrderReturnTest {
         order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, reason, DELIVERED_AT.plusDays(1));
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.RETURN_REQUESTED);
-        assertThat(order.getReturnReason()).isNull();
+        assertThat(order.getOrderReturn().getReason()).isNull();
     }
 
     // ---------- 실패 ----------
@@ -121,15 +111,15 @@ class OrderReturnTest {
     }
 
     @Test
-    @DisplayName("배송지가 있는데 배송 완료 전이면 409 ORDER_NOT_DELIVERED, 상태·이력은 그대로")
+    @DisplayName("배송 완료 전이면 409 ORDER_NOT_DELIVERED, 상태·이력은 그대로")
     void request_notDelivered() {
-        Order order = paidOrderWithAddress();
+        Order order = paidOrder();
         int historiesBefore = order.getStatusHistories().size();
 
         assertFails(() -> order.requestReturn(ReturnReasonCode.DEFECTIVE, null, PAID_AT.plusDays(1)),
                 "409-ORDER_NOT_DELIVERED");
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
-        assertThat(order.getReturnRequestedAt()).isNull();
+        assertThat(order.getOrderReturn().getRequestedAt()).isNull();
         assertThat(order.getStatusHistories()).hasSize(historiesBefore);
     }
 
@@ -176,7 +166,7 @@ class OrderReturnTest {
         order.confirm(ConfirmType.AUTO, DELIVERED_AT.plusDays(7));
 
         assertFails(() -> order.requestReturn(ReturnReasonCode.DEFECTIVE, null, DELIVERED_AT.plusDays(7)), "409-ORDER_STATE_INVALID");
-        assertThat(order.getReturnRequestedAt()).isNull();
+        assertThat(order.getOrderReturn().getRequestedAt()).isNull();
     }
 
     @ParameterizedTest
@@ -188,7 +178,7 @@ class OrderReturnTest {
 
         assertFails(() -> order.requestReturn(ReturnReasonCode.OTHER, reason, DELIVERED_AT.plusDays(1)), "400-RETURN_REASON_REQUIRED");
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
-        assertThat(order.getReturnRequestedAt()).isNull();
+        assertThat(order.getOrderReturn().getRequestedAt()).isNull();
     }
 
     // ---------- 검사 순서 ----------
@@ -209,7 +199,7 @@ class OrderReturnTest {
         paying.startPaying("K1", NOW.plusMinutes(1));
         assertFails(() -> paying.requestReturn(ReturnReasonCode.OTHER, null, NOW.plusMinutes(2)), "409-ORDER_STATE_INVALID");
 
-        Order notDelivered = paidOrderWithAddress();
+        Order notDelivered = paidOrder();
         assertFails(() -> notDelivered.requestReturn(ReturnReasonCode.OTHER, null, PAID_AT.plusDays(1)), "409-ORDER_NOT_DELIVERED");
     }
 
@@ -254,16 +244,16 @@ class OrderReturnTest {
         return new OrderItemSpec(1010L, 110L, 10L, 7L, "상품10", "기본", "테스트상점", 10_000, 1);
     }
 
-    /** 배송지 있는 주문을 PAID_AT에 결제 */
-    private static Order paidOrderWithAddress() {
+    /** PAID_AT에 결제하고 아직 배송 완료 전인 주문 */
+    private static Order paidOrder() {
         Order order = Order.create(1L, null, List.of(spec()), address(), NOW, 15);
-        order.pay(PAID_AT);
+        OrderFixtures.pay(order, PAID_AT);
         return order;
     }
 
-    /** 배송지 있는 주문을 결제하고 DELIVERED_AT에 배송 완료 */
+    /** 결제하고 DELIVERED_AT에 배송 완료 */
     private static Order deliveredOrder() {
-        Order order = paidOrderWithAddress();
+        Order order = paidOrder();
         order.markDelivered(DELIVERED_AT);
         return order;
     }

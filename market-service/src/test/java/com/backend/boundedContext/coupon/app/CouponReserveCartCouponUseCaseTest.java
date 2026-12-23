@@ -50,7 +50,7 @@ class CouponReserveCartCouponUseCaseTest {
 
     private Coupon givenCoupon(Integer totalQuantity) {
         Coupon coupon = CouponFixtures.withId(CouponFixtures.activeCartCoupon(totalQuantity), COUPON_ID);
-        given(couponSupport.getCouponForUpdate(COUPON_ID)).willReturn(coupon);
+        given(couponSupport.getCouponForReserve(COUPON_ID)).willReturn(coupon);
         return coupon;
     }
 

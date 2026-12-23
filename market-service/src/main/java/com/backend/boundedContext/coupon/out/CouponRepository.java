@@ -19,6 +19,15 @@ public interface CouponRepository extends JpaRepository<Coupon, Long>, JpaSpecif
     @Query("select c from Coupon c where c.id = :id")
     Optional<Coupon> findByIdForUpdate(Long id);
 
+    /** 쿠폰을 공유 잠금해 조회한다. 같은 쿠폰을 읽는 예약끼리는 서로 막지 않고, 쓰기 잠금(중지)과만 충돌한다 */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select c from Coupon c where c.id = :id")
+    Optional<Coupon> findByIdForShare(Long id);
+
+    /** 수량 제한 여부만 읽는다. 쿠폰 엔티티를 영속성 컨텍스트에 올리지 않아, 뒤이은 잠금 조회가 최신 상태를 읽는다 */
+    @Query("select c.quantityLimited from Coupon c where c.id = :id")
+    Optional<Boolean> findQuantityLimitedById(Long id);
+
     /**
      * 수량 제한 쿠폰의 남은 수량을 1 줄인다. 남은 수량이 있을 때만 줄이고, 바뀐 행 수(0 또는 1)를 돌려준다.
      * 0이면 소진된 것이다. 읽고 나서 쓰는 사이에 다른 주문이 끼어들 틈이 없어 초과 사용이 생기지 않는다.

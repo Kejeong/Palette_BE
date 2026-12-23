@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderErrorCode;
 import com.backend.boundedContext.order.domain.OrderItem;
@@ -69,7 +70,7 @@ class OrderGetOrderDetailUseCaseTest {
         List<OrderItemSpec> specs = List.of(
                 new OrderItemSpec(null, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2),
                 new OrderItemSpec(null, 11L, 101L, 2L, "블러셔", "기본", "상점", 5_000, 1));
-        Order order = Order.create(BUYER_ID, specs, LocalDateTime.now(), 15);
+        Order order = OrderFixtures.order(BUYER_ID, specs, LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", orderId);
         return order;
     }
@@ -77,7 +78,7 @@ class OrderGetOrderDetailUseCaseTest {
     @Test
     @DisplayName("주문 항목의 정가·할인율은 주문 때 저장한 값을 그대로 담는다 (할인 없던 항목은 정가 = 단가, 할인율 null)")
     void listPriceAndDiscountRate() {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 // 상품 10,000원 20% 할인 + 옵션 추가금 5,000원 → 단가 13,000원, 정가 15,000원, 할인율 20%
                 new OrderItemSpec(null, 10L, 100L, 2L, "립스틱", "대용량", "상점", 13_000, 2, 15_000, 20),
                 new OrderItemSpec(null, 11L, 101L, 2L, "블러셔", "기본", "상점", 5_000, 1)), LocalDateTime.now(), 15);
@@ -140,10 +141,10 @@ class OrderGetOrderDetailUseCaseTest {
                 .containsExactly("립스틱", "블러셔");
         assertThat(response.remainingSeconds()).isPositive();
         assertThat(response.payments()).isEmpty();   // 결제 시도가 없으면 빈 목록
-        assertThat(response.shippingAddress()).isNull();
+        assertThat(response.shippingAddress().receiverName()).isEqualTo("홍길동");
         assertThat(response.delivery()).isNull();
         assertThat(response.deliveryUnavailable()).isFalse();
-        verifyNoInteractions(deliveryApi);   // 배송지 없는 주문은 delivery를 부르지 않는다
+        verifyNoInteractions(deliveryApi);   // 결제 전 주문은 delivery를 부르지 않는다
         // 반품하지 않은 주문: 반품 필드는 모두 null, 환불 상태 NONE
         assertThat(response.returnRequestedAt()).isNull();
         assertThat(response.returnReasonCode()).isNull();
@@ -207,14 +208,14 @@ class OrderGetOrderDetailUseCaseTest {
 
     // ===== 배송 정보 (PR 4) =====
 
-    /** 배송지가 있고 결제된 주문 */
-    private Order paidOrderWithAddress(Long orderId) {
+    /** 결제된 주문 */
+    private Order paidOrder(Long orderId) {
         Order order = Order.create(BUYER_ID, null, List.of(
                         new OrderItemSpec(null, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)),
                 ShippingAddress.of("홍길동", "01012345678", "06236", "서울 강남구 테헤란로 1", "101호", "문 앞"),
                 LocalDateTime.now(), 15);
         ReflectionTestUtils.setField(order, "id", orderId);
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
         return order;
     }
 
@@ -223,7 +224,7 @@ class OrderGetOrderDetailUseCaseTest {
     void delivery_found() {
         LocalDateTime shippedAt = LocalDateTime.of(2026, 11, 2, 9, 0);
         given(orderRepository.findWithItemsByIdAndBuyerId(500L, BUYER_ID))
-                .willReturn(Optional.of(paidOrderWithAddress(500L)));
+                .willReturn(Optional.of(paidOrder(500L)));
         given(deliveryApi.findByOrderId(500L)).willReturn(Optional.of(
                 new DeliveryDto(70L, DeliveryStatus.SHIPPED, "CJ대한통운", "123456789012", shippedAt, null)));
 
@@ -244,7 +245,7 @@ class OrderGetOrderDetailUseCaseTest {
     @DisplayName("배송 건이 아직 없으면(결제 직후, data: null) delivery: null, deliveryUnavailable: false")
     void delivery_notYet() {
         given(orderRepository.findWithItemsByIdAndBuyerId(500L, BUYER_ID))
-                .willReturn(Optional.of(paidOrderWithAddress(500L)));
+                .willReturn(Optional.of(paidOrder(500L)));
         given(deliveryApi.findByOrderId(500L)).willReturn(Optional.empty());
 
         OrderDetailResponse response = useCase.getOrderDetail(BUYER_ID, 500L);
@@ -257,7 +258,7 @@ class OrderGetOrderDetailUseCaseTest {
     @DisplayName("delivery가 응답하지 못하면(502) 주문 상세는 그대로 응답하고 deliveryUnavailable: true, WARN 로그를 남긴다")
     void delivery_unavailable(CapturedOutput output) {
         given(orderRepository.findWithItemsByIdAndBuyerId(500L, BUYER_ID))
-                .willReturn(Optional.of(paidOrderWithAddress(500L)));
+                .willReturn(Optional.of(paidOrder(500L)));
         given(deliveryApi.findByOrderId(500L)).willThrow(new DomainException(GlobalErrorCode.EXTERNAL_SERVICE_ERROR));
 
         OrderDetailResponse response = useCase.getOrderDetail(BUYER_ID, 500L);
@@ -271,7 +272,7 @@ class OrderGetOrderDetailUseCaseTest {
     }
 
     @Test
-    @DisplayName("배송지가 있어도 결제 전 주문은 delivery를 부르지 않는다")
+    @DisplayName("결제 전 주문은 delivery를 부르지 않는다")
     void delivery_notPaid() {
         Order order = Order.create(BUYER_ID, null, List.of(
                         new OrderItemSpec(null, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)),
@@ -291,7 +292,7 @@ class OrderGetOrderDetailUseCaseTest {
     @Test
     @DisplayName("배송 완료가 기록된 주문은 deliveredAt을 담는다")
     void deliveredAt() {
-        Order order = paidOrderWithAddress(500L);
+        Order order = paidOrder(500L);
         LocalDateTime deliveredAt = LocalDateTime.of(2026, 11, 3, 15, 0);
         order.markDelivered(deliveredAt);
         given(orderRepository.findWithItemsByIdAndBuyerId(500L, BUYER_ID)).willReturn(Optional.of(order));
@@ -309,10 +310,11 @@ class OrderGetOrderDetailUseCaseTest {
     private static final LocalDateTime RETURN_PAID_AT = LocalDateTime.of(2026, 11, 1, 10, 0);
     private static final LocalDateTime RETURN_REQUESTED_AT = RETURN_PAID_AT.plusDays(2);
 
-    /** 결제 후 반품 요청한 주문 (배송지 없는 주문이라 PAID면 요청 가능) */
+    /** 결제 후 반품 요청한 주문 */
     private Order returnRequestedOrder(Long orderId) {
         Order order = order(orderId);
-        order.pay(RETURN_PAID_AT);
+        OrderFixtures.pay(order, RETURN_PAID_AT);
+        order.markDelivered(RETURN_PAID_AT.plusDays(1));
         order.requestReturn(ReturnReasonCode.OTHER, "색상이 사진과 달라요", RETURN_REQUESTED_AT);
         return order;
     }
@@ -406,7 +408,7 @@ class OrderGetOrderDetailUseCaseTest {
     @DisplayName("RETURNED가 아닌 주문은 결제 내역 조회가 실패해도 환불 상태 NONE (UNKNOWN은 반품 승인 주문만)")
     void refundStatus_notReturned_unavailable() {
         Order order = order(500L);
-        order.pay(RETURN_PAID_AT);
+        OrderFixtures.pay(order, RETURN_PAID_AT);
         given(orderRepository.findWithItemsByIdAndBuyerId(500L, BUYER_ID)).willReturn(Optional.of(order));
         given(paymentApi.getPaymentAttempts(500L))
                 .willThrow(new DomainException(GlobalErrorCode.EXTERNAL_SERVICE_ERROR));

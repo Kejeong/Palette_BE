@@ -22,19 +22,20 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * 결제 요청과 결과 반영 (결제 API·재확인 스케줄러가 함께 쓴다)
- * 결제(HTTP)는 트랜잭션 밖에서 부르고, 주문을 다시 잠가 아직 PAYING이고 같은 멱등키일 때만 결과를 반영한다(한 번만 반영).
- * - PAID: 쿠폰 사용 처리·주문 PAID·장바구니 삭제·OrderPaidEvent를 한 트랜잭션으로
- * - FAILED_*, 4xx 거절: PAYMENT_FAILED (4xx는 같은 오류를 다시 던진다)
- * - 503-INTERNAL_API_AUTH_FAILED: 첫 요청이면 거절과 같고, 재확인이면 결과 불명(앞선 요청이 결제됐을 수 있다)
- * - 결과 불명(접속 실패·시간 초과·5xx·반영 실패): PAYING 유지, 재확인 스케줄러가 같은 키로 정리
- * - PAID인데 주문에 반영할 수 없음: 결제를 취소(cancelPayment)하고 ERROR 로그
+ * 결제를 요청하고 결과를 주문에 반영한다. 결제 API와 재확인 스케줄러가 함께 쓴다.
+ * 결제는 트랜잭션 밖에서 요청한다. 결과는 주문이 아직 PAYING이고 멱등키가 같을 때만 반영한다.
+ * <ul>
+ *     <li>성공: 주문을 PAID로 바꾸고 쿠폰 사용, 장바구니 삭제, 이벤트 발행을 한 트랜잭션에서 처리한다.</li>
+ *     <li>실패와 거절: PAYMENT_FAILED로 바꾼다.</li>
+ *     <li>결과를 모름(시간 초과, 5xx, 반영 실패): PAYING으로 두고 재확인 스케줄러가 같은 키로 정리한다.</li>
+ *     <li>성공했지만 주문에 반영할 수 없음: 결제를 취소하고 ERROR 로그를 남긴다.</li>
+ * </ul>
  */
 @Slf4j
 @Component
 public class OrderPaymentSupport {
 
-    // payment의 4xx 중 결과를 확정할 수 없는 것: 같은 키의 다른 요청과 겹쳐 잠금·동시성 충돌이 난 경우 (먼저 온 요청이 결제됐을 수 있다)
+    // 4xx지만 거절로 볼 수 없는 오류. 같은 키의 다른 요청과 겹쳤을 때 나며, 그 요청은 결제됐을 수 있다
     private static final Set<String> UNCERTAIN_REJECTIONS = Set.of(
             "409-LOCK_CONFLICT", "409-CONCURRENT_UPDATE", "409-DATA_CONFLICT", "429-TOO_MANY_REQUESTS");
 
@@ -57,8 +58,8 @@ public class OrderPaymentSupport {
     }
 
     /**
-     * 결제 요청 내용. 주문의 금액·만료 시각은 생성 뒤 바뀌지 않으므로, 재확인에서 다시 만들어도 처음 요청과 같은 내용이다.
-     * 장바구니 쿠폰 할인은 플랫폼 부담이라 같은 금액을 지원금으로 보낸다 (쿠폰 반영이 꺼져 있으면 0)
+     * 주문 정보로 결제 요청을 만든다. 금액과 만료 시각은 바뀌지 않으므로 재확인 때도 처음과 같은 요청이 된다.
+     * 장바구니 쿠폰 할인은 플랫폼이 부담하므로 같은 금액을 지원금으로 보낸다.
      */
     public PayCommand toPayCommand(Order order) {
         return new PayCommand(order.getId(), order.getOrderNumber(), order.getBuyerId(),
@@ -66,45 +67,41 @@ public class OrderPaymentSupport {
                 order.getExpiresAt(), order.getPaymentIdempotencyKey());
     }
 
-    /**
-     * 결제 API의 첫 결제 요청. 결제를 요청하고(트랜잭션 밖) 결과를 반영한다. 결과를 모르면 {@link PaymentAttempt#unknown()}.
-     * payment가 요청을 거절(4xx)하거나 내부 키 인증에 실패(503)하면 주문을 PAYMENT_FAILED로 반영하고 그 DomainException을 다시 던진다.
-     */
-    public PaymentAttempt requestAndApply(PayCommand command, LocalDateTime now) {
+    /** 첫 결제 요청. 내부 키 인증 실패(503)는 이번 요청이 처리되지 않은 것이므로 거절로 본다. */
+    public PaymentOutcome requestAndApply(PayCommand command, LocalDateTime now) {
         return requestAndApply(command, now, false);
     }
 
     /**
-     * 재확인 스케줄러의 재요청 (결과를 모르는 PAYING 주문, 같은 키·같은 내용). 반영 규칙은 첫 요청과 같지만,
-     * 내부 키 인증 실패(503-INTERNAL_API_AUTH_FAILED)는 결과 불명으로 보고 PAYING으로 둔다.
-     * 앞선 요청이 결제됐을 수 있어 여기서 PAYMENT_FAILED로 확정하면 돈이 홀딩에 묶인 채 주문만 실패·만료 취소된다.
+     * 결과를 모르는 주문의 재요청. 내부 키 인증 실패(503)를 결과를 모르는 것으로 본다.
+     * 앞선 요청이 결제됐을 수 있어, 실패로 확정하면 돈은 묶인 채 주문만 취소된다.
      */
-    public PaymentAttempt recheckAndApply(PayCommand command, LocalDateTime now) {
+    public PaymentOutcome recheckAndApply(PayCommand command, LocalDateTime now) {
         return requestAndApply(command, now, true);
     }
 
-    private PaymentAttempt requestAndApply(PayCommand command, LocalDateTime now, boolean recheck) {
+    private PaymentOutcome requestAndApply(PayCommand command, LocalDateTime now, boolean recheck) {
         PayResultDto result;
         try {
             result = paymentApi.pay(command);
         } catch (DomainException e) {
             if (recheck && isInternalApiAuthFailed(e)) {
-                // 키 설정 오류는 PaymentApiClient가 이미 ERROR로 남겼다. 주문마다 다시 ERROR를 남기지 않는다
+                // 키 설정 오류는 PaymentApiClient가 이미 ERROR로 남겼으므로 주문마다 반복하지 않는다
                 log.warn("결제 재확인 요청이 내부 키 인증에서 막혀 주문을 결제 중으로 둡니다: orderId={}, key={}",
                         command.orderId(), command.idempotencyKey());
-                return PaymentAttempt.unknown();
+                return new PaymentOutcome.Unknown();
             }
             if (!isRejected(e)) {
                 log.warn("결제 결과를 알 수 없어 주문을 결제 중으로 둡니다: orderId={}, key={}, reason={}",
                         command.orderId(), command.idempotencyKey(), e.getResultCode());
-                return PaymentAttempt.unknown();
+                return new PaymentOutcome.Unknown();
             }
             applyRejection(command, e);
-            throw e;
+            return new PaymentOutcome.Rejected(e);
         } catch (RuntimeException e) {
             log.warn("결제 결과를 알 수 없어 주문을 결제 중으로 둡니다: orderId={}, key={}",
                     command.orderId(), command.idempotencyKey(), e);
-            return PaymentAttempt.unknown();
+            return new PaymentOutcome.Unknown();
         }
 
         Order order;
@@ -113,23 +110,30 @@ public class OrderPaymentSupport {
         } catch (RuntimeException e) {
             log.error("결제 결과 반영에 실패해 주문을 결제 중으로 둡니다. 재확인 스케줄러가 다시 반영합니다: orderId={}, key={}, result={}",
                     command.orderId(), command.idempotencyKey(), result.status(), e);
-            return PaymentAttempt.unknown();
+            return new PaymentOutcome.Unknown();
         }
-        compensateIfNotReflected(command, result, order);
-        return new PaymentAttempt(result, order);
+
+        if (!result.isPaid()) {
+            return new PaymentOutcome.Failed(order, result);
+        }
+        if (!order.isPaidWith(command.idempotencyKey())) {
+            compensate(command, order);
+            return new PaymentOutcome.NotReflected();
+        }
+        return new PaymentOutcome.Paid(order, result.paymentId());
     }
 
-    // 4단계: 주문을 잠그고, 아직 이 키로 결제 중일 때만 결과를 반영한다
+    /** 주문을 잠그고 아직 이 키로 결제 중일 때만 결과를 반영한다. */
     private Order apply(PayCommand command, PayResultDto result, LocalDateTime now) {
         Order order = lockOrder(command.orderId());
         if (!order.isPayingWith(command.idempotencyKey())) {
-            return order;   // 다른 쪽(결제 API·재확인)이 먼저 반영했거나 예외 상태
+            return order;   // 다른 쪽이 먼저 반영했거나 상태가 바뀌었다
         }
 
         switch (result.status()) {
             case PAID -> {
                 orderCouponPort.useReservedCoupons(order.getId(), now);
-                // 결제 시각은 payment가 기록한 값을 쓴다. 이전 버전 payment라 없으면 지금 시각
+                // 이전 버전의 결제 서비스는 결제 시각을 보내지 않으므로 지금 시각을 쓴다
                 order.completePayment(result.paidAt() != null ? result.paidAt() : now);
                 publishPaidEvent(order);
                 removeCartItems(order);
@@ -141,7 +145,7 @@ public class OrderPaymentSupport {
         return order;
     }
 
-    // payment가 요청을 거절했다 = 결제가 일어나지 않았다. 반영에 실패하면 PAYING으로 남고 재확인이 같은 거절을 받아 다시 반영한다
+    /** 거절됐으면 결제되지 않은 것이다. 반영에 실패해도 PAYING으로 남아 재확인 때 다시 반영된다. */
     private void applyRejection(PayCommand command, DomainException rejection) {
         try {
             transaction.executeWithoutResult(status -> {
@@ -156,11 +160,8 @@ public class OrderPaymentSupport {
         }
     }
 
-    // 결제는 됐는데 이 주문이 이 키로 PAID가 아니면(결제 중도 아님) 돈만 빠진 상태라 결제를 취소한다. 취소는 멱등이다
-    private void compensateIfNotReflected(PayCommand command, PayResultDto result, Order order) {
-        if (!result.isPaid() || order.isPaidWith(command.idempotencyKey())) {
-            return;
-        }
+    /** 주문에 반영하지 못한 결제를 취소한다. 그대로 두면 구매자의 돈만 빠진다. 여러 번 취소해도 안전하다. */
+    private void compensate(PayCommand command, Order order) {
         log.error("결제는 됐지만 주문에 반영할 수 없어 결제를 취소합니다: orderId={}, key={}, orderStatus={}",
                 command.orderId(), command.idempotencyKey(), order.getStatus());
         try {
@@ -171,9 +172,10 @@ public class OrderPaymentSupport {
         }
     }
 
-    // payment가 판단해 거절한 요청인지 (4xx). 잠금·동시성 충돌은 같은 키의 다른 요청이 결제됐을 수 있어 결과 불명으로 본다
-    // 내부 키 인증 실패(503-INTERNAL_API_AUTH_FAILED)는 payment 보안 필터에서 막혀 이번 요청이 처리되지 않았으므로 거절로 본다
-    // (첫 결제 요청만 여기까지 온다. 재확인은 위에서 결과 불명으로 처리한다)
+    /**
+     * 결제 서비스가 처리하지 않은 것이 확실한 오류인지.
+     * 내부 키 인증 실패도 거절로 본다. 재확인 때의 인증 실패는 이 메서드를 부르기 전에 따로 처리한다.
+     */
     private static boolean isRejected(DomainException e) {
         if (isInternalApiAuthFailed(e)) {
             return true;
@@ -191,11 +193,8 @@ public class OrderPaymentSupport {
                 .orElseThrow(() -> new IllegalStateException("결제 중인 주문을 찾을 수 없습니다. orderId=" + orderId));
     }
 
-    // 배송지가 있는 주문만 배송 흐름을 탄다. 배송지 없는 주문(프론트가 붙기 전)은 발행하지 않고 결제 기준으로 확정된다
+    /** 배송 서비스가 이 이벤트를 받아 배송을 만든다. */
     private void publishPaidEvent(Order order) {
-        if (!order.hasShippingAddress()) {
-            return;
-        }
         eventPublisher.publish(new OrderPaidEvent(
                 order.getId(),
                 order.getOrderNumber(),
@@ -208,7 +207,6 @@ public class OrderPaymentSupport {
         ));
     }
 
-    // 장바구니 항목 삭제
     private void removeCartItems(Order order) {
         List<Long> cartItemIds = order.getItems().stream()
                 .map(OrderItem::getCartItemId)
@@ -216,19 +214,5 @@ public class OrderPaymentSupport {
                 .toList();
 
         orderSupport.findCart(order.getBuyerId()).ifPresent(cart -> cart.removeItems(cartItemIds));
-    }
-
-    /**
-     * 결제 요청 결과. result가 null이면 결과 불명(주문은 PAYING).
-     * order는 반영 트랜잭션이 끝난 뒤의 주문이다 (다른 쪽이 먼저 반영했으면 그 상태)
-     */
-    public record PaymentAttempt(PayResultDto result, Order order) {
-        static PaymentAttempt unknown() {
-            return new PaymentAttempt(null, null);
-        }
-
-        public boolean isUnknown() {
-            return result == null;
-        }
     }
 }

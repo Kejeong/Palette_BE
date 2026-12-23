@@ -14,10 +14,8 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 
 /**
- * 관리자 반품 거절
- * 주문을 PAID로 되돌린다. 자동 확정 기준일(배송 완료 + 7일, 배송지 없으면 결제 + 7일)이 이미 지났으면
- * 같은 트랜잭션에서 구매 확정(RETURN_REJECTED)하고 OrderConfirmedEvent를 발행한다(정산 후보).
- * 기준일 전이면 PAID로 두고 자동 확정 스케줄러에 맡긴다(거절로 기간이 늘어나지 않는다).
+ * 관리자 반품 거절.
+ * 자동 확정일이 이미 지났으면 바로 구매 확정하고, 아니면 자동 확정을 기다린다. 거절해도 기간은 늘어나지 않는다.
  */
 @Slf4j
 @Component
@@ -29,7 +27,7 @@ public class OrderRejectReturnUseCase {
     private final OrderConfirmSupport orderConfirmSupport;
 
     public ReturnResultResponse reject(Long orderId, String reason) {
-        // 다른 관리자의 승인·거절과 겹칠 수 있어 주문 행을 잠근 뒤 상태를 다시 본다
+        // 다른 관리자의 승인·거절과 겹칠 수 있다. 주문을 잠그므로 먼저 온 요청만 처리된다
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(OrderErrorCode.ORDER_NOT_FOUND));
 
@@ -41,7 +39,7 @@ public class OrderRejectReturnUseCase {
             orderConfirmSupport.confirm(order, ConfirmType.RETURN_REJECTED, now);
         }
 
-        // 거절 사유(자유 입력)는 남기지 않는다
+        // 직접 입력한 거절 사유는 로그에 남기지 않는다
         log.info("반품 거절: orderId={}, immediateConfirm={}", order.getId(), immediateConfirm);
         return new ReturnResultResponse(order.getId(), order.getStatus(), order.getConfirmType());
     }

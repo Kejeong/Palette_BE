@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.domain;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -19,7 +20,7 @@ class OrderPricingTest {
 
     /** 항목 1: 20,000원 x 2 = 40,000원, 항목 2: 15,000원 x 1 = 15,000원 (상품 금액 합계 55,000원) */
     private Order order() {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(11L, 10L, 100L, 2L, "립스틱", "기본", "상점A", 20_000, 2),
                 new OrderItemSpec(12L, 20L, 200L, 2L, "섀도", "기본", "상점A", 15_000, 1)), NOW, 15);
         long itemId = 1;
@@ -90,7 +91,7 @@ class OrderPricingTest {
 
     /** 판매자 2명(2번·5번) 주문: 각 (단가, 수량) */
     private Order twoSellerOrder(long priceA, long priceB) {
-        Order order = Order.create(3L, List.of(
+        Order order = OrderFixtures.order(3L, List.of(
                 new OrderItemSpec(11L, 10L, 100L, 2L, "립스틱", "기본", "상점A", priceA, 1),
                 new OrderItemSpec(12L, 20L, 200L, 5L, "섀도", "기본", "상점B", priceB, 1)), NOW, 15);
         long itemId = 1;

@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.domain.ShippingAddress;
@@ -158,7 +159,7 @@ class OrderRefundCheckIntegrationTest {
                     List.of(new OrderItemSpec(null, 10L, optionId, 2L, "립스틱", "기본", "상점", 10_000, 1)),
                     ShippingAddress.of("김환불", "01012345678", "06236", "서울 강남구 환불로 1", "101호", null),
                     deliveredAt.minusDays(1).minusMinutes(1), 15);
-            order.pay(deliveredAt.minusDays(1));
+            OrderFixtures.pay(order, deliveredAt.minusDays(1));
             order.markDelivered(deliveredAt);
             order.requestReturn(com.backend.shared.order.dto.ReturnReasonCode.DEFECTIVE, null, returnedAt.minusDays(1));
             Order saved = orderRepository.save(order);

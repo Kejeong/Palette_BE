@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.domain;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.shared.order.dto.ReturnReasonCode;
 import com.backend.global.exception.DomainException;
 import com.backend.shared.order.dto.ConfirmType;
@@ -26,7 +27,7 @@ class OrderTest {
     @Test
     @DisplayName("주문을 만들면 CREATED 상태이고 만료 시각은 생성 + 15분이다")
     void create_success() {
-        Order order = Order.create(1L, List.of(spec(10L, 10_000, 2), spec(20L, 5_000, 1)), NOW, EXPIRE_MINUTES);
+        Order order = OrderFixtures.order(1L, List.of(spec(10L, 10_000, 2), spec(20L, 5_000, 1)), NOW, EXPIRE_MINUTES);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CREATED);
         assertThat(order.getBuyerId()).isEqualTo(1L);
@@ -38,7 +39,7 @@ class OrderTest {
     @Test
     @DisplayName("주문 금액은 항목 금액(단가 x 수량)의 합이다")
     void create_totalPrice() {
-        Order order = Order.create(1L, List.of(spec(10L, 10_000, 2), spec(20L, 5_000, 1)), NOW, EXPIRE_MINUTES);
+        Order order = OrderFixtures.order(1L, List.of(spec(10L, 10_000, 2), spec(20L, 5_000, 1)), NOW, EXPIRE_MINUTES);
 
         assertThat(order.getItems()).hasSize(2);
         assertThat(order.getItems().get(0).getLineAmount()).isEqualTo(20_000);
@@ -49,7 +50,7 @@ class OrderTest {
     @Test
     @DisplayName("주문 항목이 없으면 ORDER_ITEM_EMPTY")
     void create_empty() {
-        assertThatThrownBy(() -> Order.create(1L, List.of(), NOW, EXPIRE_MINUTES))
+        assertThatThrownBy(() -> OrderFixtures.order(1L, List.of(), NOW, EXPIRE_MINUTES))
                 .isInstanceOf(DomainException.class)
                 .hasFieldOrPropertyWithValue("resultCode", "400-ORDER_ITEM_EMPTY");
     }
@@ -57,7 +58,7 @@ class OrderTest {
     @Test
     @DisplayName("같은 옵션이 두 줄이면 ORDER_OPTION_DUPLICATED")
     void create_duplicateOption() {
-        assertThatThrownBy(() -> Order.create(1L, List.of(spec(10L, 1_000, 1), spec(10L, 1_000, 2)), NOW, EXPIRE_MINUTES))
+        assertThatThrownBy(() -> OrderFixtures.order(1L, List.of(spec(10L, 1_000, 1), spec(10L, 1_000, 2)), NOW, EXPIRE_MINUTES))
                 .isInstanceOf(DomainException.class)
                 .hasFieldOrPropertyWithValue("resultCode", "400-ORDER_OPTION_DUPLICATED");
     }
@@ -65,13 +66,13 @@ class OrderTest {
     @Test
     @DisplayName("수량이 1 미만이면 ORDER_QUANTITY_INVALID")
     void create_quantityZero() {
-        assertThatThrownBy(() -> Order.create(1L, List.of(spec(10L, 1_000, 0)), NOW, EXPIRE_MINUTES))
+        assertThatThrownBy(() -> OrderFixtures.order(1L, List.of(spec(10L, 1_000, 0)), NOW, EXPIRE_MINUTES))
                 .isInstanceOf(DomainException.class)
                 .hasFieldOrPropertyWithValue("resultCode", "400-ORDER_QUANTITY_INVALID");
     }
 
     private Order createOrder() {
-        return Order.create(1L, List.of(spec(10L, 10_000, 1)), NOW, EXPIRE_MINUTES);
+        return OrderFixtures.order(1L, List.of(spec(10L, 10_000, 1)), NOW, EXPIRE_MINUTES);
     }
 
     private OrderItemSpec spec(Long optionId, long unitPrice, int quantity) {
@@ -82,7 +83,7 @@ class OrderTest {
     @Test
     @DisplayName("주문을 만들면 상태 이력 첫 줄(null → CREATED)이 남는다")
     void create_statusHistory() {
-        Order order = Order.create(1L, List.of(spec(10L, 10_000, 1)), NOW, EXPIRE_MINUTES);
+        Order order = OrderFixtures.order(1L, List.of(spec(10L, 10_000, 1)), NOW, EXPIRE_MINUTES);
 
         assertThat(order.getStatusHistories()).hasSize(1);
         OrderStatusHistory history = order.getStatusHistories().get(0);
@@ -111,7 +112,7 @@ class OrderTest {
     @DisplayName("결제 완료 주문은 취소할 수 없다")
     void cancel_paid_fail() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
 
         assertThatThrownBy(() -> order.cancel(OrderCancelType.USER, "구매자 취소", NOW.plusMinutes(1)))
                 .isInstanceOf(DomainException.class)
@@ -132,7 +133,8 @@ class OrderTest {
     @DisplayName("결제 완료 주문을 구매 확정하면 CONFIRMED가 되고 확정 정보와 이력이 남는다")
     void confirm_paid() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
+        order.markDelivered(NOW.plusHours(20));
         LocalDateTime now = NOW.plusDays(1);
 
         order.confirm(ConfirmType.MANUAL, now);
@@ -161,8 +163,9 @@ class OrderTest {
     @DisplayName("반품 요청 중인 주문은 구매 확정할 수 없다")
     void confirm_returnRequested_fail() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
-        order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, null, NOW.plusDays(1));   // 배송지 없는 주문은 PAID면 요청 가능
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
+        order.markDelivered(NOW.plusHours(20));
+        order.requestReturn(ReturnReasonCode.CHANGE_OF_MIND, null, NOW.plusDays(1));
 
         assertThatThrownBy(() -> order.confirm(ConfirmType.MANUAL, NOW.plusDays(1)))
                 .isInstanceOf(DomainException.class)
@@ -173,24 +176,13 @@ class OrderTest {
     @DisplayName("이미 구매 확정된 주문은 다시 확정할 수 없다")
     void confirm_twice_fail() {
         Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
+        order.markDelivered(NOW.plusHours(20));
         order.confirm(ConfirmType.MANUAL, NOW.plusDays(1));
 
         assertThatThrownBy(() -> order.confirm(ConfirmType.AUTO, NOW.plusDays(8)))
                 .isInstanceOf(DomainException.class)
                 .hasFieldOrPropertyWithValue("resultCode", "409-ORDER_NOT_CONFIRMABLE");
-    }
-
-    @Test
-    @DisplayName("결제 완료 후 7일이 되는 시각부터 자동 확정 대상이다")
-    void isAutoConfirmable_boundary() {
-        Order order = createOrder();
-        LocalDateTime paidAt = NOW.plusMinutes(1);
-        order.pay(paidAt);
-
-        assertThat(order.isAutoConfirmable(paidAt.plusDays(7).minusSeconds(1), 7)).isFalse();
-        assertThat(order.isAutoConfirmable(paidAt.plusDays(7), 7)).isTrue();
-        assertThat(order.isAutoConfirmable(paidAt.plusDays(10), 7)).isTrue();
     }
 
     @Test
@@ -200,7 +192,8 @@ class OrderTest {
         assertThat(pending.isAutoConfirmable(NOW.plusDays(30), 7)).isFalse();
 
         Order returnRequested = createOrder();
-        returnRequested.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(returnRequested, NOW.plusMinutes(1));
+        returnRequested.markDelivered(NOW.plusHours(20));
         returnRequested.requestReturn(ReturnReasonCode.DEFECTIVE, null, NOW.plusDays(1));
         assertThat(returnRequested.isAutoConfirmable(NOW.plusDays(30), 7)).isFalse();
     }
@@ -231,7 +224,7 @@ class OrderTest {
         LocalDateTime later = NOW.plusDays(1);
 
         Order paid = createOrder();
-        paid.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(paid, NOW.plusMinutes(1));
         assertThat(paid.isExpirable(later, 1)).isFalse();
 
         Order canceled = createOrder();
@@ -260,38 +253,32 @@ class OrderTest {
         return ShippingAddress.of("홍길동", "01012345678", "06236", "서울 강남구 테헤란로 1", "101호", "문 앞");
     }
 
-    /** 배송지가 있는 주문을 NOW + 1분에 결제 */
-    private Order paidOrderWithAddress() {
+    /** NOW + 1분에 결제하고 아직 배송 완료 전인 주문 */
+    private Order paidOrder() {
         Order order = Order.create(1L, null, List.of(spec(10L, 10_000, 1)), address(), NOW, EXPIRE_MINUTES);
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
         return order;
     }
 
     @Test
-    @DisplayName("배송지와 함께 만든 주문은 배송지를 갖고, 배송지 없이 만든 주문은 갖지 않는다")
+    @DisplayName("배송지와 함께 만들면 주문에 배송지가 남는다")
     void create_withShippingAddress() {
-        Order withAddress = Order.create(1L, null, List.of(spec(10L, 10_000, 1)), address(), NOW, EXPIRE_MINUTES);
-        Order withoutAddress = createOrder();
+        Order order = Order.create(1L, null, List.of(spec(10L, 10_000, 1)), address(), NOW, EXPIRE_MINUTES);
 
-        assertThat(withAddress.hasShippingAddress()).isTrue();
-        assertThat(withAddress.getShippingAddress().toDto().receiverPhone()).isEqualTo("01012345678");
-        assertThat(withoutAddress.hasShippingAddress()).isFalse();
-        assertThat(withoutAddress.getShippingAddress()).isNull();
+        assertThat(order.getShippingAddress().toDto().receiverPhone()).isEqualTo("01012345678");
     }
 
     @Test
-    @DisplayName("배송지 컬럼이 모두 null이라 빈 객체로 읽힌 경우도 배송지 없는 주문이다")
-    void hasShippingAddress_emptyEmbeddable() {
-        Order order = createOrder();
-        ReflectionTestUtils.setField(order, "shippingAddress", ShippingAddress.of(null, null, null, null, null, null));
-
-        assertThat(order.hasShippingAddress()).isFalse();
+    @DisplayName("배송지가 없으면 코드 오류다 (요청 검증이 먼저 막는다)")
+    void create_withoutShippingAddress() {
+        assertThatThrownBy(() -> Order.create(1L, null, List.of(spec(10L, 10_000, 1)), null, NOW, EXPIRE_MINUTES))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
-    @DisplayName("배송지가 있고 배송 완료 전이면 구매 확정은 409 ORDER_NOT_DELIVERED, 상태는 PAID 그대로")
-    void confirm_withAddress_notDelivered() {
-        Order order = paidOrderWithAddress();
+    @DisplayName("배송 완료 전이면 구매 확정은 409 ORDER_NOT_DELIVERED, 상태는 PAID 그대로")
+    void confirm_notDelivered() {
+        Order order = paidOrder();
 
         assertThatThrownBy(() -> order.confirm(ConfirmType.MANUAL, NOW.plusDays(1)))
                 .isInstanceOf(DomainException.class)
@@ -301,31 +288,8 @@ class OrderTest {
     }
 
     @Test
-    @DisplayName("배송지가 있고 배송 완료됐으면 구매 확정된다")
-    void confirm_withAddress_delivered() {
-        Order order = paidOrderWithAddress();
-        order.markDelivered(NOW.plusDays(2));
-
-        order.confirm(ConfirmType.MANUAL, NOW.plusDays(3));
-
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
-        assertThat(order.getConfirmedAt()).isEqualTo(NOW.plusDays(3));
-    }
-
-    @Test
-    @DisplayName("배송지 없는 주문(기존 주문)은 배송 완료 없이도 PAID면 지금처럼 확정된다")
-    void confirm_withoutAddress() {
-        Order order = createOrder();
-        order.pay(NOW.plusMinutes(1));
-
-        order.confirm(ConfirmType.MANUAL, NOW.plusMinutes(2));
-
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
-    }
-
-    @Test
-    @DisplayName("결제 전 주문은 배송지가 있어도 ORDER_NOT_CONFIRMABLE이 먼저다")
-    void confirm_withAddress_notPaid() {
+    @DisplayName("결제 전 주문은 배송 완료 전이어도 ORDER_NOT_CONFIRMABLE이 먼저다")
+    void confirm_notPaidNorDelivered() {
         Order order = Order.create(1L, null, List.of(spec(10L, 10_000, 1)), address(), NOW, EXPIRE_MINUTES);
 
         assertThatThrownBy(() -> order.confirm(ConfirmType.MANUAL, NOW))
@@ -334,9 +298,9 @@ class OrderTest {
     }
 
     @Test
-    @DisplayName("배송지가 있는 주문의 자동 확정은 배송 완료 + 7일 기준, 배송 완료 전이면 결제 후 며칠이 지나도 대상이 아니다")
-    void isAutoConfirmable_withAddress() {
-        Order order = paidOrderWithAddress();
+    @DisplayName("자동 확정은 배송 완료 + 7일 기준, 배송 완료 전이면 결제 후 며칠이 지나도 대상이 아니다")
+    void isAutoConfirmable_boundary() {
+        Order order = paidOrder();
         assertThat(order.isAutoConfirmable(NOW.plusDays(30), 7)).isFalse();
 
         LocalDateTime deliveredAt = NOW.plusDays(3);
@@ -347,19 +311,9 @@ class OrderTest {
     }
 
     @Test
-    @DisplayName("배송지 없는 주문의 자동 확정은 지금처럼 결제 + 7일 기준이다 (배송 완료 기록과 무관)")
-    void isAutoConfirmable_withoutAddress() {
-        Order order = createOrder();
-        LocalDateTime paidAt = NOW.plusMinutes(1);
-        order.pay(paidAt);
-
-        assertThat(order.isAutoConfirmable(paidAt.plusDays(7), 7)).isTrue();
-    }
-
-    @Test
     @DisplayName("배송 완료가 두 번 기록돼도 처음 값을 유지한다")
     void markDelivered_twice_keepsFirst() {
-        Order order = paidOrderWithAddress();
+        Order order = paidOrder();
         LocalDateTime first = NOW.plusDays(2);
 
         order.markDelivered(first);
@@ -398,7 +352,7 @@ class OrderTest {
                 .extracting("resultCode").isEqualTo("409-PAYMENT_IN_PROGRESS");
 
         Order paid = createOrder();
-        paid.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(paid, NOW.plusMinutes(1));
         assertThatThrownBy(() -> paid.startPaying("K2", NOW.plusMinutes(2)))
                 .extracting("resultCode").isEqualTo("409-ORDER_STATE_INVALID");
 

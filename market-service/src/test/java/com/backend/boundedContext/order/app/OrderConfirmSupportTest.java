@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.global.eventPublisher.EventPublisher;
@@ -38,7 +39,7 @@ class OrderConfirmSupportTest {
 
     /** 판매자 2명 상품이 섞인 주문: 옵션 100(판매자 2, 10,000원 × 2), 옵션 200(판매자 7, 5,000원 × 1) */
     private Order order() {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점A", 10_000, 2),
                 new OrderItemSpec(2L, 20L, 200L, 7L, "틴트", "기본", "상점B", 5_000, 1)), NOW, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
@@ -51,7 +52,8 @@ class OrderConfirmSupportTest {
     @DisplayName("결제 완료 주문을 확정하면 CONFIRMED가 되고, 확정 유형과 주문 항목 전체로 OrderConfirmedEvent를 발행한다")
     void confirm() {
         Order order = order();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
+        order.markDelivered(NOW.plusHours(20));
         LocalDateTime confirmedAt = NOW.plusDays(1);
 
         confirmSupport.confirm(order, ConfirmType.MANUAL, confirmedAt);
@@ -75,7 +77,8 @@ class OrderConfirmSupportTest {
     @DisplayName("자동 확정도 같은 메서드로 처리되고 확정 유형 AUTO로 이벤트를 발행한다")
     void confirm_auto() {
         Order order = order();
-        order.pay(NOW.plusMinutes(1));
+        OrderFixtures.pay(order, NOW.plusMinutes(1));
+        order.markDelivered(NOW.plusHours(20));
 
         confirmSupport.confirm(order, ConfirmType.AUTO, NOW.plusDays(7));
 

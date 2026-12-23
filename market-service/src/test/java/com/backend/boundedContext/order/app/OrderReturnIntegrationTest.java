@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -104,7 +105,7 @@ class OrderReturnIntegrationTest {
         assertThat(outboxCount(orderId)).isZero();   // 요청은 이벤트를 발행하지 않는다
 
         Order reloaded = orderRepository.findById(orderId).orElseThrow();
-        assertThat(reloaded.getReturnReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);   // 문자열 컬럼 → enum 읽기
+        assertThat(reloaded.getOrderReturn().getReasonCode()).isEqualTo(ReturnReasonCode.DEFECTIVE);   // 문자열 컬럼 → enum 읽기
     }
 
     @Test
@@ -218,7 +219,7 @@ class OrderReturnIntegrationTest {
                     confirmedFirst++;
                     assertThat(requestResult).isEqualTo(OrderErrorCode.ORDER_STATE_INVALID.resultCode());
                     assertThat(order.getStatus()).isEqualTo(OrderStatus.CONFIRMED);
-                    assertThat(order.getReturnRequestedAt()).isNull();
+                    assertThat(order.getOrderReturn().getRequestedAt()).isNull();
                     assertThat(outboxCount(orderId)).isEqualTo(1);   // OrderConfirmedEvent 1건
                 } else {
                     returnedFirst++;
@@ -257,7 +258,7 @@ class OrderReturnIntegrationTest {
                     List.of(new OrderItemSpec(null, 10L, optionId, 2L, "립스틱", "기본", "상점", 10_000, 1)),
                     ShippingAddress.of(RECEIVER, PHONE, "06236", ADDRESS, DETAIL, "문 앞"),
                     paidAt.minusMinutes(1), 15);
-            order.pay(paidAt);
+            OrderFixtures.pay(order, paidAt);
             order.markDelivered(deliveredAt);
             return orderRepository.save(order).getId();
         });

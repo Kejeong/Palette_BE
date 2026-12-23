@@ -1,5 +1,6 @@
 package com.backend.global.security;
 
+import com.backend.boundedContext.order.app.OrderCreateGate;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -24,7 +25,7 @@ import com.backend.shared.member.dto.MemberRole;
  */
 @WebMvcTest({ApiV1CartController.class, ApiV1OrderController.class})
 @Import({SecurityConfig.class, JwtTokenProvider.class, JwtAuthenticationEntryPoint.class,
-        JwtAccessDeniedHandler.class, SecurityErrorResponseWriter.class})
+        JwtAccessDeniedHandler.class, SecurityErrorResponseWriter.class, OrderCreateGate.class})
 class MarketBuyerApiAccessTest {
 
     @Autowired

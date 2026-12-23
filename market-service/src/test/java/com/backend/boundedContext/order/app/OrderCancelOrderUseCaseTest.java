@@ -1,5 +1,6 @@
 package com.backend.boundedContext.order.app;
 
+import com.backend.boundedContext.order.OrderFixtures;
 import com.backend.boundedContext.order.domain.Order;
 import com.backend.boundedContext.order.domain.OrderItemSpec;
 import com.backend.boundedContext.order.in.dto.OrderCancelResponse;
@@ -44,8 +45,9 @@ class OrderCancelOrderUseCaseTest {
 
     @BeforeEach
     void setUp() {
-        // 취소 + 재고 복원까지 실제 흐름으로 검증하려고 OrderCancelSupport는 실제 객체를 쓴다
-        useCase = new OrderCancelOrderUseCase(orderRepository, new OrderCancelSupport(productApi, orderCouponPort));
+        // 취소 + 재고 복원까지 실제 흐름으로 검증하려고 OrderLocker와 OrderCancelSupport는 실제 객체를 쓴다
+        useCase = new OrderCancelOrderUseCase(new OrderLocker(orderRepository, productApi),
+                new OrderCancelSupport(productApi, orderCouponPort));
     }
 
     private static final Long BUYER_ID = 3L;
@@ -54,7 +56,7 @@ class OrderCancelOrderUseCaseTest {
 
     /** 장바구니 항목 1번(옵션 100, 10,000원 × 2)으로 방금 만든 주문 */
     private Order order(LocalDateTime createdAt) {
-        Order order = Order.create(BUYER_ID, List.of(
+        Order order = OrderFixtures.order(BUYER_ID, List.of(
                 new OrderItemSpec(1L, 10L, 100L, 2L, "립스틱", "기본", "상점", 10_000, 2)), createdAt, 15);
         ReflectionTestUtils.setField(order, "id", ORDER_ID);
         return order;
@@ -85,7 +87,7 @@ class OrderCancelOrderUseCaseTest {
     @DisplayName("결제 완료 주문이면 409-ORDER_NOT_CANCELABLE이고 재고 복원을 요청하지 않는다")
     void paidOrder() {
         Order order = order(LocalDateTime.now());
-        order.pay(LocalDateTime.now());
+        OrderFixtures.pay(order, LocalDateTime.now());
         given(orderRepository.findProductIdsByOrderIdAndBuyerId(ORDER_ID, BUYER_ID)).willReturn(List.of(PRODUCT_ID));
         given(orderRepository.findByIdAndBuyerIdForUpdate(ORDER_ID, BUYER_ID)).willReturn(Optional.of(order));
 
